@@ -16,12 +16,37 @@ async function boot(){
   S.online=!!S.me.online; await load(); render(); startGPS();
 }
 async function load(){const d=await api('/api/courier/tasks');const before=S.tasks.length;S.tasks=d.tasks;if(d.tasks.length>before&&LASTPOS)sendPos(LASTPOS);}
+function activeTask(){return S.tasks.find(t=>['accepted','picked','on_way'].includes(t.status));}
+function icon(n,s){const p={phone:'<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.2-1.2a2 2 0 0 1 2.1-.5c.9.3 1.9.6 2.9.7a2 2 0 0 1 1.7 2Z"/>'}[n]||'';return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;}
+let CMAP=null;
+function drawTaskMap(t){
+  const el=document.getElementById('cmap'); if(!el||!window.L) return;
+  if(CMAP && (!document.body.contains(CMAP.getContainer())||CMAP.getContainer()!==el)){CMAP.remove();CMAP=null;}
+  if(!CMAP){CMAP=L.map(el,{zoomControl:false,attributionControl:false}).setView([30.2836,31.2036],14);L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19}).addTo(CMAP);}
+  if(CMAP._layer) CMAP._layer.remove();
+  CMAP._layer=L.layerGroup().addTo(CMAP);
+  const pts=[];
+  if(LASTPOS){pts.push([LASTPOS.coords.latitude,LASTPOS.coords.longitude]);L.circleMarker(pts[0],{radius:9,color:'#14553C',weight:3,fillColor:'#14553C',fillOpacity:.95}).addTo(CMAP._layer).bindTooltip('إنت',{direction:'top'});}
+  const dest=[t.dest_lat||30.2850,t.dest_lng||31.2050];pts.push(dest);
+  L.circleMarker(dest,{radius:7,color:'#E1A23C',weight:3,fillColor:'#E1A23C',fillOpacity:.95}).addTo(CMAP._layer).bindTooltip('العميل',{direction:'top'});
+  if(pts.length>1){L.polyline(pts,{color:'#14553C',weight:4,opacity:.6,dashArray:'6 8'}).addTo(CMAP._layer);try{CMAP.fitBounds(L.latLngBounds(pts).pad(.4));}catch(e){}}
+  setTimeout(()=>CMAP&&CMAP.invalidateSize(),120);
+}
 function render(){
   $('#app').innerHTML=`<div class="topbar"><div class="who"><div class="addr" style="font-size:19px">شاشة المندوب</div>
     <div class="hello">${esc(S.me.name)} · ${esc(S.me.phone)}</div></div>
     <div class="switch ${S.online?'on':''}" id="onoff"><i></i></div></div>
   <div class="card"><div class="row"><div><div style="font-weight:600">${S.online?'إنت متاح':'إنت أوفلاين'}</div>
     <div class="small muted" style="margin-top:3px">${S.online?'موقعك بيتحدث والطلبات بتوصلك':'شغّل «متاح» عشان توصلك طلبات'}</div></div></div></div>
+  ${activeTask() ? `<div class="task-big">
+    <div class="row"><div><div class="tiny muted">الأوردر الشغال</div><div class="addr">${esc(activeTask().address)}</div></div>
+      <div class="tag">${LABEL[activeTask().status]||activeTask().status}</div></div>
+    <div id="cmap" style="margin-top:12px"></div>
+    <div class="row" style="gap:8px">
+      <a class="btn btn-ghost btn-sm" style="flex:1" href="tel:${esc(activeTask().customer_phone||'')}">${icon('phone',16)} العميل</a>
+      <button class="btn btn-primary btn-sm" style="flex:1" data-next="${activeTask().id}" data-st="${activeTask().status==='accepted'?'picked':activeTask().status==='picked'?'on_way':'delivered'}">${
+        activeTask().status==='accepted'?'استلمت من المحل':activeTask().status==='picked'?'في الطريق للعميل':'تم التسليم'}</button>
+    </div></div>` : ''}
   <div class="sec-title"><h3>طلباتي</h3><span class="small muted">${num(S.tasks.length)}</span></div>
   ${S.tasks.length?S.tasks.map(t=>`<div class="card">
     <div class="row"><div><div style="font-weight:600">${esc(t.code)} · ${esc(t.shop_name)}</div>
@@ -32,6 +57,7 @@ function render(){
         t.status==='accepted'?'استلمت من المحل':t.status==='picked'?'في الطريق للعميل':'تم التسليم'}</button></div>
   </div>`).join(''):'<div class="empty"><div class="big">مفيش طلبات مسندة ليك</div><div class="small">لما الأدمن يعينك هيظهر هنا</div></div>'}`;
   $('#onoff').onclick=()=>{S.online=!S.online;ping();render();};
+  const at=activeTask(); if(at) setTimeout(()=>drawTaskMap(at),80);
   $('#app').onclick=async(e)=>{const b=e.target.closest('[data-next]');if(!b)return;
     try{await api('/api/courier/orders/'+b.dataset.next+'/status',{method:'POST',body:{status:b.dataset.st}});ping();await load();render();toast('تم');}catch(err){toast(err.message);}};
 }
