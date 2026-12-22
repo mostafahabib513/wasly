@@ -410,7 +410,7 @@ app.get('/api/admin/summary', (req, res) => {
     salesToday: db.prepare("SELECT COALESCE(SUM(total),0) s FROM orders WHERE status='delivered' AND delivered_at > ?").get(now() - 864e5).s,
   };
   const customers = db.prepare("SELECT id, name, phone FROM users WHERE role='customer' ORDER BY id DESC LIMIT 50").all();
-  res.json({ orders: orders.map(o => orderView(o)), couriers, stats, customers });
+  res.json({ orders: orders.map(o => orderView(o, true, req.user)), couriers, stats, customers });
 });
 
 app.post('/api/admin/orders', (req, res) => {
