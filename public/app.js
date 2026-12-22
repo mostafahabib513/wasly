@@ -582,7 +582,7 @@ function viewGames() {
   <div class="card" style="background:linear-gradient(140deg,var(--accent-soft),var(--surface));margin:0 18px 14px">
     <div class="row" style="align-items:flex-start">
       <div><div class="small muted">كوينزك</div>
-        <div style="font-size:34px;font-weight:700;margin-top:2px;line-height:1.1">${num(coins)} <span style="font-size:13px;font-weight:500;color:var(--muted)">كوينز</span></div></div>
+        <div style="font-size:34px;font-weight:700;margin-top:2px;line-height:1.1;white-space:nowrap">${num(coins)}<span style="font-size:13px;font-weight:500;color:var(--muted);margin-right:5px">كوينز</span></div></div>
       <div style="width:54px;height:54px;border-radius:18px;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;flex:none">${icon('coins', 26)}</div>
     </div>
     <div class="small muted" style="margin-top:8px">بتتخصم تلقائي على طلبك الجاي — أقصى ${money(today ? today.cap : 15)} أو ١٠٪.</div>
@@ -594,10 +594,10 @@ function viewGames() {
     return `<div class="gamecard" data-act="game-open" data-g="${g.id}">
     <div class="ic">${icon(g.icon, 28)}</div>
     <div style="flex:1"><div class="nm">${g.name}</div><div class="ds">${g.desc}</div>
-      <div class="row" style="margin-top:8px;gap:8px">
+      <div style="display:flex;gap:9px;align-items:center;margin-top:8px">
         <span class="tag">+${num(5)} كوينز</span>
-        <span style="display:flex;gap:4px;align-items:center">${[0, 1, 2].map((i) => `<span class="gdot${i < n ? ' on' : ''}"></span>`).join('')}
-        <span class="small muted" style="margin-right:4px">${num(n)}/${num(3)}</span></span>
+        <span style="display:flex;gap:4px;align-items:center">${[0, 1, 2].map((i) => `<span class="gdot${i < n ? ' on' : ''}"></span>`).join('')}</span>
+        <span class="small muted">${num(n)}/${num(3)}</span>
       </div></div>
     <button class="play">${n >= 3 ? 'بكرة' : 'العب'}</button></div>`;
   }).join('')}
@@ -615,7 +615,7 @@ function viewGames() {
     <div class="row small" style="padding:7px 0"><span>${icon('tuktuk', 16)} مشوار توكتوك</span><b>+ ${num(today ? today.rates.toktok : 30)}</b></div>
     <div class="row small" style="padding:7px 0"><span>${icon('game', 16)} اللعبة اليومية</span><b>+ ${num(today ? today.rates.game : 5)}</b></div>
   </div>
-  <div style="height:12px"></div>`;
+  <div style="height:64px"></div>`;
 }
 function openGame(id) {
   const g = GAMES.find((x) => x.id === id);
