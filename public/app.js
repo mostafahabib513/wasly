@@ -669,6 +669,7 @@ async function handleAct(act, d, e) {
       if (address.length < 6) return toast('اكتب العنوان بالتفصيل');
       const items = lines.map((l) => ({ id: l.id, qty: l.qty, size: l.size, addons: l.addons }));
       const r = await api('/api/orders', { method: 'POST', body: { shopId, items, address } });
+      try { if (window.Notification && Notification.permission === 'default') await Notification.requestPermission(); } catch (e) {}
       S.cart = {}; saveCart();
       S.me = (await api('/api/me')).user;
       go('#/order/' + r.order.id);
