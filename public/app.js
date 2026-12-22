@@ -63,7 +63,7 @@ function notify(title, body) {
 
 /* ---------- shell ---------- */
 function nav(route) {
-  const items = [['#/home', 'home', 'الرئيسية'], ['#/toktok', 'tuktuk', 'توكتوك'], ['#/orders', 'orders', 'طلباتي'], ['#/coins', 'coins', 'كوينزي'], ['#/account', 'user', 'حسابي']];
+  const items = [['#/home', 'home', 'الرئيسية'], ['#/toktok', 'tuktuk', 'توكتوك'], ['#/games', 'game', 'ألعاب'], ['#/orders', 'orders', 'طلباتي'], ['#/coins', 'coins', 'كوينزي'], ['#/account', 'user', 'حسابي']];
   const active = (r) => r === route || (r === '#/orders' && route.startsWith('#/order')) || (r === '#/toktok' && route.startsWith('#/toktok'));
   return `<nav class="nav">${items.map(([r, ic, label]) => `<button data-go="${r}" class="${active(r) ? 'on' : ''}">${icon(ic, 21)}<span>${label}</span></button>`).join('')}</nav>`;
 }
@@ -138,7 +138,7 @@ const greeting = () => (new Date().getHours() < 12 ? 'صباح الخير' : 'م
 function shopCard(s) {
   const sec = (S.catalog?.sections || []).find((x) => x.id === s.section_id);
   return `<div class="shop" data-go="#/shop/${s.id}">
-    <div class="thumb" style="${thumbStyle(s.name, HUE[sec?.icon] || 150)}">${icon(ICON_OF[sec?.icon] || 'market', 26)}</div>
+    <div class="thumb"><img src="${s.img || '/img/cover-' + (sec?.icon || 'market') + '.jpg'}" alt="${esc(s.name)}" loading="lazy"></div>
     <div class="body">
       <div class="nm">${esc(s.name)} ${s.badge && s.open ? `<span class="badge">${esc(s.badge)}</span>` : ''}</div>
       <div class="meta" style="margin-top:5px">
@@ -212,7 +212,7 @@ function viewSections() {
   return `<div class="topbar"><button class="icon-btn" data-go="#/home">${icon('back', 18)}</button>
     <div class="who"><div class="addr" style="font-size:17px">كل الأقسام</div><div class="hello">${num(c.sections.length)} قسم · ${num((S.catalog?.shops || []).length)} محل</div></div></div>
     ${c.sections.map((s) => `<div class="shop" data-go="#/section/${s.id}">
-      <div class="thumb" style="${thumbStyle(s.name, HUE[s.icon] || 150)}">${icon(ICON_OF[s.icon] || 'market', 26)}</div>
+      <div class="thumb"><img src="/img/cover-${s.icon}.jpg" alt="${esc(s.name)}" loading="lazy"></div>
       <div class="body"><div class="nm">${esc(s.name)}</div><div class="meta" style="margin-top:5px"><span>${num(s.count)} محل</span></div></div>${icon('chev', 18)}
     </div>`).join('')}<div style="height:10px"></div>`;
 }
@@ -237,13 +237,18 @@ function viewShop(id) {
       <div class="hello">${num(shop.minutes)} دقيقة · توصيل ${money(S.fees.delivery)} · ${num(shop.rating)} ★</div></div>
     <button class="icon-btn" data-theme-toggle>${themeIcon()}</button>
   </div>
-  <div style="margin:0 18px 14px;border-radius:22px;overflow:hidden;height:96px;display:grid;place-items:center;color:#fff;${thumbStyle(shop.name, HUE[sec?.icon] || 150)}">
-    <div style="text-align:center;font-size:13px;opacity:.95">${shop.open ? 'مفتوح دلوقتي' : 'مقفول دلوقتي'} · ${esc(shop.section_name)}</div>
+  <div class="cover">
+    <img src="${shop.img || '/img/cover-' + (sec?.icon || 'market') + '.jpg'}" alt="${esc(shop.name)}">
+    <div class="ov">
+      <div class="n">${esc(shop.name)}</div>
+      <div class="m"><span>${shop.open ? 'مفتوح دلوقتي' : 'مقفول دلوقتي'}</span><span>${num(shop.rating)} ★</span><span>${num(shop.minutes)} دقيقة</span><span>توصيل ${money(S.fees.delivery)}</span></div>
+    </div>
   </div>
   <div class="card">
     <div class="row" style="margin-bottom:6px"><h4 style="margin:0">المنيو</h4><span class="tag">${num(items.length)} صنف</span></div>
     ${items.map((it) => `<button class="itemrow" data-act="open-item" data-shop="${shop.id}" data-item="${it.id}">
-      <div><div class="nm">${esc(it.name)}</div><div class="pr">${money(it.price)}</div></div>
+      <img class="it" src="${it.img || ''}" alt="${esc(it.name)}" loading="lazy">
+      <div style="flex:1"><div class="nm">${esc(it.name)}</div><div class="pr">${money(it.price)}</div></div>
       <div class="plus">${icon('plus', 17)}</div>
     </button>`).join('')}
   </div>
@@ -269,12 +274,13 @@ function openItem(shopId, itemId) {
   wrap.className = 'sheet-wrap';
   wrap.id = 'item-sheet';
   wrap.innerHTML = `<div class="sheet"><div class="grab"></div>
+    ${it.img ? `<img class="sheet-img" src="${it.img}" alt="${esc(it.name)}">` : ''}
     <h3>${esc(it.name)}</h3>
     ${(opts.sizes || []).length ? `<div class="small muted">الحجم</div><div class="chips" id="sizes">
-      ${opts.sizes.map((s) => `<button class="chip ${s.name === st.size ? 'on' : ''}" data-size="${esc(s.name)}">${esc(s.name)}${s.delta ? `<span class="p" dir="ltr">+${num(s.delta)} ج</span>` : ''}</button>`).join('')}
+      ${opts.sizes.map((s) => `<button class="chip ${s.name === st.size ? 'on' : ''}" data-size="${esc(s.name)}">${esc(s.name)}${s.delta ? `<span class="p">(${money(s.delta)})</span>` : ''}</button>`).join('')}
     </div>` : ''}
     ${(opts.addons || []).length ? `<div class="small muted" style="margin-top:10px">إضافات</div><div class="chips" id="addons">
-      ${opts.addons.map((a) => `<button class="chip" data-addon="${esc(a.name)}">${esc(a.name)}<span class="p" dir="ltr">+${num(a.price)} ج</span></button>`).join('')}
+      ${opts.addons.map((a) => `<button class="chip" data-addon="${esc(a.name)}">${esc(a.name)}<span class="p">(${money(a.price)})</span></button>`).join('')}
     </div>` : ''}
     <div class="sheet-qty" style="margin-top:14px">
       <button data-q="-1">−</button><b id="qty">${num(st.qty)}</b><button data-q="1">+</button>
@@ -310,7 +316,7 @@ function addToCart(shopId, item, st, lineTotal) {
   const arr = S.cart[shopId];
   const found = arr.find((x) => x.sig === sig);
   if (found) found.qty += st.qty;
-  else arr.push({ sig, id: item.id, name: item.name + (st.size ? ' · ' + st.size : '') + (st.addons.length ? ' + ' + st.addons.join(' + ') : ''), price: unit, qty: st.qty, size: st.size, addons: st.addons });
+  else arr.push({ sig, id: item.id, img: item.img || '', name: item.name + (st.size ? ' · ' + st.size : '') + (st.addons.length ? ' + ' + st.addons.join(' + ') : ''), price: unit, qty: st.qty, size: st.size, addons: st.addons });
   saveCart();
   toast('اتضاف للسلة');
   render();
@@ -340,8 +346,10 @@ function viewCart() {
       <div><b>${num(lines.reduce((a, b) => a + b.qty, 0))} صنف</b> <span class="muted small">· ${esc(shopName(shopId))}</span></div>
       <div style="display:flex;align-items:center;gap:6px"><b>${money(subtotal)}</b>${icon(open ? 'chev' : 'back', 15)}</div>
     </div>
-    ${open ? `<div class="line"></div>${lines.map((l) => `<div class="row small" style="padding:6px 0">
-      <span>${esc(l.name)} <span class="muted">(${num(l.qty)})</span></span><span>${money(l.price * l.qty)}</span></div>`).join('')}` : ''}
+    ${open ? `<div class="line"></div>${lines.map((l) => `<div class="cartline">
+      <img src="${l.img || ''}" alt="">
+      <div class="b"><div class="n">${esc(l.name)}</div><div class="p">${money(l.price)} · الكمية ${num(l.qty)}</div></div>
+      <b style="font-size:13px">${money(l.price * l.qty)}</b></div>`).join('')}` : ''}
   </div>
   <div class="card">
     <h4>التوصيل</h4>
@@ -372,8 +380,9 @@ function cartMenu() {
   wrap.className = 'sheet-wrap';
   wrap.id = 'cart-menu';
   wrap.innerHTML = `<div class="sheet"><div class="grab"></div><h3>تعديل السلة</h3>
-    ${lines.map((l) => `<div class="row" style="padding:9px 0;border-bottom:1px solid var(--line)">
-      <span class="small">${esc(l.name)} × ${num(l.qty)}</span>
+    ${lines.map((l) => `<div class="cartline">
+      <img src="${l.img || ''}" alt="">
+      <div class="b"><div class="n">${esc(l.name)}</div><div class="p">${money(l.price)} · الكمية ${num(l.qty)}</div></div>
       <button class="menu-btn" style="color:var(--danger)" data-del="${esc(l.sig)}">حذف</button></div>`).join('')}
     <button class="btn btn-ghost" style="margin-top:14px" data-close>إغلاق</button></div>`;
   document.body.appendChild(wrap);
@@ -430,7 +439,7 @@ function viewOrder(id) {
       ${eta ? `هيوصل بعد ${num(eta)} دقيقة` : 'جاري التتبع'}</div></div>` : ''}
   ${o.courier ? `<div class="card">
     <div class="row"><div style="display:flex;align-items:center;gap:12px">
-      <div class="avatar" style="width:48px;height:48px;font-size:17px">${esc(o.courier.name[0])}</div>
+      <img class="courier-photo" src="${o.courier.photo || ''}" alt="${esc(o.courier.name)}">
       <div><div style="font-weight:600">${esc(o.courier.name)}</div><div class="small muted" style="margin-top:2px">مندوب وصلي · ${num(o.courier.rating || 4.8)} ★ · ${num(o.courier.trips || 128)} توصيل</div></div>
     </div></div>
     <div class="row" style="margin-top:12px;gap:8px">
@@ -449,7 +458,10 @@ function viewOrder(id) {
   <div class="card">
     <div class="row" style="margin-bottom:6px"><h4 style="margin:0">الفاتورة</h4><span class="tag">${esc(o.code)}</span></div>
     <div class="tiny muted" style="margin-bottom:10px">${new Date(o.created_at).toLocaleString('ar-EG', { dateStyle: 'full', timeStyle: 'short' })}</div>
-    ${o.items.map((i) => `<div class="row small" style="padding:5px 0"><span>${esc(i.name)} <span class="muted">(${num(i.qty)})</span></span><span>${money(i.price * i.qty)}</span></div>`).join('')}
+    ${o.items.map((i) => `<div class="cartline">
+      <img src="${i.img || ''}" alt="">
+      <div class="b"><div class="n">${esc(i.name)}</div><div class="p">${money(i.price)} · الكمية ${num(i.qty)}</div></div>
+      <b style="font-size:13px">${money(i.price * i.qty)}</b></div>`).join('')}
     <div class="line"></div>
     <div class="row small"><span class="muted">الأصناف</span><span>${money(o.subtotal)}</span></div>
     <div class="row small" style="margin-top:6px"><span class="muted">التوصيل</span><span>${money(o.delivery_fee)}</span></div>
@@ -560,11 +572,10 @@ const GAMES = [{ id: 'wasalni', name: 'وصّلني', desc: 'اضغط على ا�
 function viewGames() {
   return `<div class="topbar"><button class="icon-btn" data-go="#/coins">${icon('back', 18)}</button>
     <div class="who"><div class="addr" style="font-size:19px">ألعاب الوقت الضايع</div><div class="hello">كل لعبة +٥ كوينز · ٣ مرات في اليوم</div></div></div>
-  ${GAMES.map((g) => `<div class="card" data-act="game-open" data-g="${g.id}" style="cursor:pointer">
-    <div class="row"><div style="display:flex;align-items:center;gap:12px">
-      <div style="width:46px;height:46px;border-radius:15px;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center">${icon(g.icon, 22)}</div>
-      <div><div style="font-weight:600">${g.name}</div><div class="small muted" style="margin-top:3px">${g.desc}</div></div></div>
-      <span class="tag">+${num(5)}</span></div></div>`).join('')}
+  ${GAMES.map((g) => `<div class="gamecard" data-act="game-open" data-g="${g.id}">
+    <div class="ic">${icon(g.icon, 26)}</div>
+    <div style="flex:1"><div class="nm">${g.name}</div><div class="ds">${g.desc}</div><div class="tag" style="margin-top:6px;display:inline-block">+${num(5)} كوينز</div></div>
+    <button class="play">العب</button></div>`).join('')}
   <div style="height:12px"></div>`;
 }
 function openGame(id) {
