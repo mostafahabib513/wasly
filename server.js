@@ -1,0 +1,584 @@
+const express = require('express');
+const path = require('path');
+const fs = require('fs');
+const crypto = require('crypto');
+const { DatabaseSync } = require('node:sqlite');
+
+const PORT = process.env.PORT || 3000;
+const DB_PATH = process.env.DB_PATH || path.join(__dirname, 'data', 'wasly.db');
+fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
+const db = new DatabaseSync(DB_PATH);
+db.exec('PRAGMA journal_mode = WAL');
+try { db.exec('ALTER TABLE orders ADD COLUMN service_fee REAL DEFAULT 2'); } catch (e) {}
+
+db.exec(`
+CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY AUTOINCREMENT, phone TEXT UNIQUE NOT NULL, name TEXT, password_hash TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'customer', address TEXT DEFAULT '', coins INTEGER DEFAULT 0, online INTEGER DEFAULT 0, lat REAL, lng REAL, loc_at INTEGER, created_at INTEGER);
+CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user_id INTEGER NOT NULL, created_at INTEGER);
+CREATE TABLE IF NOT EXISTS sections (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, icon TEXT NOT NULL, sort INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS shops (id INTEGER PRIMARY KEY AUTOINCREMENT, section_id INTEGER NOT NULL, name TEXT NOT NULL, tagline TEXT DEFAULT '', rating REAL DEFAULT 4.7, reviews INTEGER DEFAULT 40, minutes INTEGER DEFAULT 25, distance_km REAL DEFAULT 1.0, badge TEXT DEFAULT '', open INTEGER DEFAULT 1, sort INTEGER DEFAULT 0, phone TEXT DEFAULT '');
+CREATE TABLE IF NOT EXISTS items (id INTEGER PRIMARY KEY AUTOINCREMENT, shop_id INTEGER NOT NULL, name TEXT NOT NULL, price REAL NOT NULL, unit TEXT DEFAULT '', available INTEGER DEFAULT 1, sort INTEGER DEFAULT 0, options TEXT DEFAULT '');
+CREATE TABLE IF NOT EXISTS orders (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT UNIQUE, user_id INTEGER, shop_id INTEGER, courier_id INTEGER, status TEXT DEFAULT 'new', subtotal REAL DEFAULT 0, delivery_fee REAL DEFAULT 10, discount REAL DEFAULT 0, total REAL DEFAULT 0, address TEXT, notes TEXT DEFAULT '', payment TEXT DEFAULT 'cash', created_by TEXT DEFAULT 'customer', approval TEXT DEFAULT 'none', rating INTEGER, created_at INTEGER, accepted_at INTEGER, picked_at INTEGER, delivered_at INTEGER, cancelled_at INTEGER, service_fee REAL DEFAULT 2);
+CREATE TABLE IF NOT EXISTS order_items (id INTEGER PRIMARY KEY AUTOINCREMENT, order_id INTEGER, item_id INTEGER, name TEXT, price REAL, qty INTEGER);
+CREATE TABLE IF NOT EXISTS trips (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT UNIQUE, user_id INTEGER, driver_id INTEGER, from_label TEXT, to_label TEXT, km REAL DEFAULT 2.4, fare REAL DEFAULT 10, status TEXT DEFAULT 'searching', rating INTEGER, created_at INTEGER, started_at INTEGER, ended_at INTEGER, cancelled_at INTEGER);
+CREATE TABLE IF NOT EXISTS coin_log (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, amount INTEGER, reason TEXT, ref TEXT, created_at INTEGER);
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS plays (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, game TEXT, coins INTEGER, day TEXT, created_at INTEGER);
+`);
+
+const FEE_DEFAULTS = { delivery_fee: '10', service_fee: '2' };
+for (const [k, v] of Object.entries(FEE_DEFAULTS)) db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?,?)').run(k, v);
+const setting = (k) => { const r = db.prepare('SELECT value FROM settings WHERE key=?').get(k); return Number(r ? r.value : FEE_DEFAULTS[k]); };
+const now = () => Date.now();
+const day = () => new Date().toISOString().slice(0, 10);
+const hash = (p) => crypto.scryptSync(String(p), 'wasly', 32).toString('hex');
+const code = (p) => p + '-' + String(Math.floor(1000 + Math.random() * 9000));
+
+// ---------- seed catalog ----------
+const SEED = [
+  ['قسم الفطار', 'breakfast', ['بشندي', 'علي مجدي', 'سر', 'مصطفي ابو عمر', 'احمد قدام المزلقان', 'ديعه', 'المجانين', 'أيوب', 'كشري الشيخ']],
+  ['سوبر ماركت', 'market', ['ماركت عبدالعظيم', 'ماركت معتز', 'ماركت التحرير', 'ماركت خالد هنيدي', 'ماركت يحي', 'ماركت هيثم', 'ماركت عم هاني', 'ماركت مينا', 'ماركت بكري', 'ماركت اولاد خاطر']],
+  ['قسم المجمدات', 'frozen', ['مجمدات الحراق', 'مجمدات ابو شامه', 'مجمدات مكه']],
+  ['قسم الجزاره', 'butcher', ['ياسر عبدالكريم', 'مصطفي عبدالكريم', 'احمد سيف عبدالكريم', 'احمد عبدالكريم', 'ابو ياسين فراخ', 'المدينه المنوره', 'ام عبدالله', 'محمود الاكشه', 'ام جومانه', 'ام يوسف']],
+  ['قسم الفطير', 'fateer', ['ام ابراهيم', 'ام سجده']],
+  ['قسم المشويات', 'grill', ['ابو يوسف', 'ابو زين', 'الديب', 'الرشيدي', 'المصري']],
+  ['قسم الحلويات', 'sweets', ['مكس بوم', 'لادوريه', 'مونجيني']],
+  ['قسم التسالي', 'snacks', ['مقله العبد', 'مقله الفردوس', 'مقله الطيب']],
+  ['قسم الادوات المنزلية', 'home', ['فريده']],
+  ['قسم المفروشات', 'furniture', ['البدايه هوس']],
+  ['قسم التكاتك', 'tuktuk', ['هايبر', 'بنده', 'بيم', 'كزيون']],
+  ['صيدليات', 'pharmacy', ['صيدليه قها', 'صيدليه سامح خليل', 'صيدليه عبدالوادود']],
+];
+
+const MENUS = {
+  breakfast: [['فول مدمس', 15], ['طعمية ٣ حبات', 10], ['بسطرمة', 25], ['سجق', 30], ['بيض مقلي', 15], ['شكشوكة', 20], ['بطاطس محمرة', 20], ['شاي', 5]],
+  market: [['أرز ١ كيلو', 32], ['سكر ١ كيلو', 38], ['زيت ١ لتر', 75], ['لبن ١ لتر', 35], ['مكرونة ٥٠٠ جم', 18], ['مياه ١.٥ لتر', 7], ['بيض ١٥ حبة', 95], ['جبنة رومي ٢٥٠ جم', 90]],
+  frozen: [['كفتة مجمدة ٥٠٠ جم', 120], ['بسلة مجمدة ٤٠٠ جم', 35], ['بطاطس شيبسي مجمدة', 45], ['ورق عنب مجمد', 60]],
+  butcher: [['لحمة بقري ١ كيلو', 380], ['كفتة ١ كيلو', 320], ['فراخ بلدي ١ كيلو', 160], ['سجق ٥٠٠ جم', 140], ['ريش ضاني ١ كيلو', 450]],
+  fateer: [['فطيرة مشلتت', 25], ['فطيرة جبنة', 30], ['فطيرة لحمة', 40], ['فطيرة سجق', 35]],
+  grill: [['ربع فرخة مشوي', 90], ['كفتة مشوية ١٠٠ جم', 45], ['ريش مشوية', 150], ['حمام مشوي', 120]],
+  sweets: [['بسبوسة ١ كيلو', 110], ['كنافة ١ كيلو', 140], ['بقلاوة ١ كيلو', 220], ['بتي فور ١ كيلو', 180]],
+  snacks: [['لب سوري ١٠٠ جم', 25], ['سوداني مملح ١٠٠ جم', 20], ['فصفص ١٠٠ جم', 15], ['مكسرات مشكلة ٢٥٠ جم', 90]],
+  home: [['طقم كوبايات ٦', 120], ['مقلاة ٢٤ سم', 180], ['طبق تقديم', 90]],
+  furniture: [['طقم ملايات', 200], ['مرتبة قطن', 350], ['بطانية صوف', 400]],
+  tuktuk: [['مشوار قصير', 10], ['مشوار للسوق', 15], ['مشوار للقليوب', 25]],
+  pharmacy: [['بنادول ٢٤ قرص', 25], ['فيتامين سي', 60], ['كمامات ٥ حبات', 20], ['مطهر ١ لتر', 70]],
+};
+
+if (!db.prepare('SELECT COUNT(*) c FROM sections').get().c) {
+  const insSec = db.prepare('INSERT INTO sections (name, icon, sort) VALUES (?,?,?)');
+  const insShop = db.prepare('INSERT INTO shops (section_id, name, tagline, rating, reviews, minutes, distance_km, badge, sort) VALUES (?,?,?,?,?,?,?,?,?)');
+  const insItem = db.prepare('INSERT INTO items (shop_id, name, price, sort) VALUES (?,?,?,?)');
+  SEED.forEach(([name, icon, shops], si) => {
+    const r = insSec.run(name, icon, si);
+    const sid = Number(r.lastInsertRowid);
+    shops.forEach((shop, i) => {
+      const tag = { breakfast: 'فطار بلدي طازة', market: 'بقالة وطلبات البيت', butcher: 'لحوم وفراخ طازة', grill: 'مشويات على الفحم', sweets: 'حلويات شرقية وغربية', pharmacy: 'دوا وصيدلية', frozen: 'مجمدات', fateer: 'فطير مشلتت', snacks: 'تسالي ومكسرات', home: 'أدوات منزلية', furniture: 'مفروشات', tuktuk: 'مشاوير توكتوك' }[icon] || '';
+      const sr = insShop.run(sid, shop, tag, (4.5 + Math.random() * 0.5).toFixed(1), 20 + Math.floor(Math.random() * 300), 15 + Math.floor(Math.random() * 25), (0.4 + Math.random() * 3).toFixed(1), i === 0 ? 'الأكثر طلباً' : '', i);
+      const shopId = Number(sr.lastInsertRowid);
+      (MENUS[icon] || []).forEach(([n, p], k) => insItem.run(shopId, n, p, k));
+    });
+  });
+}
+
+// demo accounts + couriers
+if (!db.prepare('SELECT COUNT(*) c FROM users').get().c) {
+  const ins = db.prepare('INSERT INTO users (phone, name, password_hash, role, address, coins, online, lat, lng, loc_at) VALUES (?,?,?,?,?,?,?,?,?,?)');
+  ins.run('01000000000', 'مصطفي حبيب', hash('wasly1234'), 'admin', 'قها، القليوبية', 0, 0, 30.2836, 31.2036, now());
+  ins.run('01111111111', 'أحمد صابر', hash('wasly1234'), 'courier', '', 0, 1, 30.2851, 31.2011, now());
+  ins.run('01222222222', 'محمد عبد الله', hash('wasly1234'), 'courier', '', 0, 1, 30.2812, 31.2068, now());
+  ins.run('01333333333', 'محمود السيد', hash('wasly1234'), 'courier', '', 0, 0, 30.2799, 31.1993, now());
+  ins.run('01012345678', 'عميل تجريبي', hash('wasly1234'), 'customer', 'شارع السوق، قها', 120, 0, 30.2836, 31.2036, now());
+}
+
+// demo couriers drift so the live map looks alive
+setInterval(() => {
+  const cs = db.prepare("SELECT id, lat, lng FROM users WHERE role='courier' AND online=1").all();
+  for (const c of cs) {
+    const lat = (c.lat || 30.2836) + (Math.random() - 0.5) * 0.0009;
+    const lng = (c.lng || 31.2036) + (Math.random() - 0.5) * 0.0009;
+    db.prepare('UPDATE users SET lat=?, lng=?, loc_at=? WHERE id=?').run(lat, lng, now(), c.id);
+  }
+}, 4000);
+
+// ---------- app ----------
+const app = express();
+app.use(express.json({ limit: '1mb' }));
+app.use(express.static(path.join(__dirname, 'public'), { maxAge: '1h' }));
+
+const COIN = { order: 50, toktok: 30, game: 5 };
+const DISCOUNT_CAP = 15;
+
+function auth(req, res, next) {
+  const t = (req.headers.cookie || '').split(';').map(s => s.trim()).find(s => s.startsWith('w_token='));
+  const token = t ? decodeURIComponent(t.slice(8)) : null;
+  if (token) {
+    const row = db.prepare('SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ?').get(token);
+    if (row) { req.user = row; req.token = token; }
+  }
+  next();
+}
+app.use(auth);
+
+function need(req, res, roles) {
+  if (!req.user) { res.status(401).json({ error: 'سجّل الدخول الأول' }); return false; }
+  if (roles && !roles.includes(req.user.role)) { res.status(403).json({ error: 'مش مسموح' }); return false; }
+  return true;
+}
+const publicUser = (u) => ({ id: u.id, phone: u.phone, name: u.name, role: u.role, address: u.address, coins: u.coins });
+const masked = (phone) => phone ? phone.slice(0, 3) + '*****' + phone.slice(-2) : '';
+
+// ----- auth -----
+const loginHits = new Map();
+app.post('/api/auth/signup', (req, res) => {
+  const { phone, password, name, role } = req.body || {};
+  if (!/^01\d{9}$/.test(String(phone || ''))) return res.status(400).json({ error: 'اكتب رقم موبايل مصري صحيح' });
+  if (!password || String(password).length < 6) return res.status(400).json({ error: 'الباسورد ٦ حروف على الأقل' });
+  if (db.prepare('SELECT id FROM users WHERE phone=?').get(phone)) return res.status(409).json({ error: 'الرقم مسجل قبل كده' });
+  const r = db.prepare('INSERT INTO users (phone, name, password_hash, role, created_at) VALUES (?,?,?,?,?)')
+    .run(String(phone), name || 'عميل', hash(password), role === 'courier' ? 'courier' : 'customer', now());
+  const token = crypto.randomBytes(24).toString('hex');
+  db.prepare('INSERT INTO sessions (token, user_id, created_at) VALUES (?,?,?)').run(token, Number(r.lastInsertRowid), now());
+  res.setHeader('Set-Cookie', `w_token=${token}; Path=/; Max-Age=31536000; SameSite=Lax`);
+  res.json({ user: publicUser(db.prepare('SELECT * FROM users WHERE id=?').get(Number(r.lastInsertRowid))) });
+});
+
+app.post('/api/auth/login', (req, res) => {
+  const { phone, password } = req.body || {};
+  const k = String(phone || '');
+  const h = loginHits.get(k) || { n: 0, until: 0 };
+  if (h.until > now()) return res.status(429).json({ error: 'حاول تاني بعد شوية' });
+  const u = db.prepare('SELECT * FROM users WHERE phone=?').get(k);
+  if (!u || u.password_hash !== hash(password)) {
+    h.n++; if (h.n >= 8) { h.until = now() + 15 * 60 * 1000; h.n = 0; }
+    loginHits.set(k, h);
+    return res.status(401).json({ error: 'الرقم أو الباسورد غلط' });
+  }
+  loginHits.delete(k);
+  const token = crypto.randomBytes(24).toString('hex');
+  db.prepare('INSERT INTO sessions (token, user_id, created_at) VALUES (?,?,?)').run(token, u.id, now());
+  res.setHeader('Set-Cookie', `w_token=${token}; Path=/; Max-Age=31536000; SameSite=Lax`);
+  res.json({ user: publicUser(u) });
+});
+
+app.post('/api/auth/logout', (req, res) => {
+  if (req.token) db.prepare('DELETE FROM sessions WHERE token=?').run(req.token);
+  res.setHeader('Set-Cookie', 'w_token=; Path=/; Max-Age=0');
+  res.json({ ok: true });
+});
+
+app.get('/api/me', (req, res) => res.json({ user: req.user ? publicUser(req.user) : null }));
+app.post('/api/me/address', (req, res) => {
+  if (!need(req, res)) return;
+  db.prepare('UPDATE users SET address=? WHERE id=?').run(String(req.body.address || ''), req.user.id);
+  res.json({ ok: true });
+});
+
+// ----- catalog -----
+app.get('/api/catalog', (req, res) => {
+  const sections = db.prepare('SELECT * FROM sections ORDER BY sort').all();
+  const shops = db.prepare('SELECT * FROM shops ORDER BY sort').all();
+  const counts = db.prepare('SELECT section_id, COUNT(*) c FROM shops GROUP BY section_id').all();
+  const cmap = Object.fromEntries(counts.map(c => [c.section_id, c.c]));
+  res.json({
+    sections: sections.map(s => ({ ...s, count: cmap[s.id] || 0, shops: shops.filter(x => x.section_id === s.id) })),
+    shops,
+  });
+});
+
+app.get('/api/shops/:id', (req, res) => {
+  const shop = db.prepare('SELECT s.*, sec.name section_name, sec.icon FROM shops s JOIN sections sec ON sec.id=s.section_id WHERE s.id=?').get(Number(req.params.id));
+  if (!shop) return res.status(404).json({ error: 'المحل مش موجود' });
+  const items = db.prepare('SELECT * FROM items WHERE shop_id=? AND available=1 ORDER BY sort').all(shop.id);
+  res.json({ shop, items });
+});
+
+// ----- orders -----
+function orderView(o, withItems = true) {
+  const shop = db.prepare('SELECT name FROM shops WHERE id=?').get(o.shop_id);
+  const courier = o.courier_id ? db.prepare('SELECT id, name, phone, lat, lng, loc_at FROM users WHERE id=?').get(o.courier_id) : null;
+  const items = withItems ? db.prepare('SELECT name, price, qty FROM order_items WHERE order_id=?').all(o.id) : [];
+  const customer = db.prepare('SELECT name, phone FROM users WHERE id=?').get(o.user_id);
+  return {
+    ...o, shop_name: shop ? shop.name : '', items,
+    courier: courier ? { name: courier.name, phone: courier.phone, rating: 4.8, trips: 128, lat: courier.lat, lng: courier.lng, loc_at: courier.loc_at } : null,
+    customer_name: customer ? customer.name : '',
+  };
+}
+
+app.post('/api/orders', (req, res) => {
+  if (!need(req, res)) return;
+  const { shopId, items, address, notes, useCoins } = req.body || {};
+  const shop = db.prepare('SELECT * FROM shops WHERE id=?').get(Number(shopId));
+  if (!shop) return res.status(400).json({ error: 'المحل مش موجود' });
+  if (!Array.isArray(items) || !items.length) return res.status(400).json({ error: 'السلة فاضية' });
+  if (!address || String(address).trim().length < 6) return res.status(400).json({ error: 'اكتب العنوان بالتفصيل' });
+
+  let subtotal = 0;
+  const rows = [];
+  for (const it of items) {
+    const dbItem = db.prepare('SELECT * FROM items WHERE id=? AND shop_id=?').get(Number(it.id), shop.id);
+    if (!dbItem) continue;
+    const qty = Math.max(1, Math.min(50, Number(it.qty) || 1));
+    const unit = priceOf(dbItem, it.size, it.addons);
+    const label = dbItem.name + (it.size ? ' · ' + it.size : '') + ((it.addons || []).length ? ' + ' + it.addons.join(' + ') : '');
+    subtotal += unit * qty;
+    rows.push({ item: dbItem, qty, unit, label });
+  }
+  if (!rows.length) return res.status(400).json({ error: 'مفيش أصناف صحيحة' });
+
+  const delivery = setting('delivery_fee');
+  const service = setting('service_fee');
+  let coinsUsed = 0, discount = 0;
+  if (req.user.coins > 0) {
+    const cap = Math.min(DISCOUNT_CAP, Math.round(subtotal * 0.1));
+    discount = Math.min(cap, req.user.coins);
+    coinsUsed = discount;
+  }
+  const total = Math.max(0, subtotal + delivery + service - discount);
+  const r = db.prepare(`INSERT INTO orders (code,user_id,shop_id,status,subtotal,delivery_fee,service_fee,discount,total,address,notes,payment,created_by,approval,created_at)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+    .run(code('W'), req.user.id, shop.id, 'new', subtotal, delivery, service, discount, total, String(address).trim(), String(notes || ''), 'cash', 'customer', 'none', now());
+  const oid = Number(r.lastInsertRowid);
+  for (const { item, qty, unit, label } of rows) db.prepare('INSERT INTO order_items (order_id,item_id,name,price,qty) VALUES (?,?,?,?,?)').run(oid, item.id, label, unit, qty);
+  if (coinsUsed) {
+    db.prepare('UPDATE users SET coins = coins - ? WHERE id=?').run(coinsUsed, req.user.id);
+    db.prepare('INSERT INTO coin_log (user_id, amount, reason, ref, created_at) VALUES (?,?,?,?,?)').run(req.user.id, -coinsUsed, 'خصم على طلب', code('W'), now());
+  }
+  res.json({ order: orderView(db.prepare('SELECT * FROM orders WHERE id=?').get(oid)) });
+});
+
+app.get('/api/orders', (req, res) => {
+  if (!need(req, res)) return;
+  const rows = db.prepare('SELECT * FROM orders WHERE user_id=? ORDER BY id DESC LIMIT 50').all(req.user.id);
+  res.json({ orders: rows.map(o => orderView(o)) });
+});
+
+app.get('/api/orders/:id', (req, res) => {
+  if (!need(req, res)) return;
+  const o = db.prepare('SELECT * FROM orders WHERE id=?').get(Number(req.params.id));
+  if (!o) return res.status(404).json({ error: 'الطلب مش موجود' });
+  if (req.user.role !== 'admin' && o.user_id !== req.user.id && o.courier_id !== req.user.id) return res.status(403).json({ error: 'مش مسموح' });
+  res.json({ order: orderView(o), me: publicUser(req.user) });
+});
+
+app.post('/api/orders/:id/approve', (req, res) => {
+  if (!need(req, res)) return;
+  const o = db.prepare('SELECT * FROM orders WHERE id=?').get(Number(req.params.id));
+  if (!o || o.user_id !== req.user.id) return res.status(404).json({ error: 'الطلب مش موجود' });
+  if (o.approval !== 'pending') return res.status(400).json({ error: 'الطلب مش مستني موافقة' });
+  if (req.body.approve === false) {
+    db.prepare("UPDATE orders SET status='cancelled', cancelled_at=? WHERE id=?").run(now(), o.id);
+    return res.json({ ok: true, cancelled: true });
+  }
+  db.prepare("UPDATE orders SET approval='approved', status='new' WHERE id=?").run(o.id);
+  res.json({ ok: true });
+});
+
+app.post('/api/orders/:id/cancel', (req, res) => {
+  if (!need(req, res)) return;
+  const o = db.prepare('SELECT * FROM orders WHERE id=?').get(Number(req.params.id));
+  if (!o || (o.user_id !== req.user.id && req.user.role !== 'admin')) return res.status(404).json({ error: 'الطلب مش موجود' });
+  if (['delivered', 'cancelled'].includes(o.status)) return res.status(400).json({ error: 'الطلب خلص' });
+  db.prepare("UPDATE orders SET status='cancelled', cancelled_at=? WHERE id=?").run(now(), o.id);
+  res.json({ ok: true });
+});
+
+app.post('/api/orders/:id/rate', (req, res) => {
+  if (!need(req, res)) return;
+  const o = db.prepare('SELECT * FROM orders WHERE id=?').get(Number(req.params.id));
+  if (!o || o.user_id !== req.user.id) return res.status(404).json({ error: 'الطلب مش موجود' });
+  db.prepare('UPDATE orders SET rating=? WHERE id=?').run(Math.max(1, Math.min(5, Number(req.body.rating) || 5)), o.id);
+  res.json({ ok: true });
+});
+
+// ----- coins & leaderboard -----
+function addCoins(userId, amount, reason, ref) {
+  db.prepare('UPDATE users SET coins = coins + ? WHERE id=?').run(amount, userId);
+  db.prepare('INSERT INTO coin_log (user_id, amount, reason, ref, created_at) VALUES (?,?,?,?,?)').run(userId, amount, reason, ref || '', now());
+}
+app.get('/api/coins', (req, res) => {
+  if (!need(req, res)) return;
+  const log = db.prepare('SELECT amount, reason, ref, created_at FROM coin_log WHERE user_id=? ORDER BY id DESC LIMIT 40').all(req.user.id);
+  const earned = db.prepare('SELECT COALESCE(SUM(amount),0) s FROM coin_log WHERE user_id=?').get(req.user.id).s;
+  res.json({ balance: req.user.coins, earned, log, rates: COIN, cap: DISCOUNT_CAP });
+});
+app.get('/api/leaderboard', (req, res) => {
+  if (!need(req, res)) return;
+  const rows = db.prepare(`SELECT u.id, u.name, COALESCE(SUM(c.amount),0) pts FROM users u LEFT JOIN coin_log c ON c.user_id=u.id AND c.amount>0
+    WHERE u.role='customer' GROUP BY u.id ORDER BY pts DESC LIMIT 20`).all();
+  const idx = rows.findIndex(r => r.id === req.user.id);
+  const mine = rows[idx] || { pts: 0 };
+  const above = idx > 0 ? rows[idx - 1] : null;
+  res.json({ rows, rank: idx + 1, mine: mine.pts, gap: above ? above.pts - mine.pts : 0 });
+});
+
+// ----- toktok -----
+const PLACES = ['السوق', 'المستشفى', 'المدرسة', 'البيت', 'المزلقان', 'محطة القطار'];
+app.post('/api/toktok/quote', (req, res) => {
+  if (!need(req, res)) return;
+  const to = String((req.body || {}).to || '').trim();
+  if (!to) return res.status(400).json({ error: 'اكتب رايح فين' });
+  const fixed = { 'القليوبية': 25, 'قليوب': 25, 'بنها': 35, 'السوق': 12, 'المستشفى': 15, 'المدرسة': 10 };
+  const key = Object.keys(fixed).find(k => to.includes(k));
+  const base = 8;
+  const km = key ? Number((fixed[key] / 10).toFixed(1)) : 2.4;
+  const fare = key ? fixed[key] : base + Math.round(km * 2.5);
+  res.json({ to, km, base, fare, wait: 3, eta: 4, breakdown: [{ label: 'أجرة أساسية', value: base }, { label: 'مسافة ' + km + ' كم', value: fare - base }] });
+});
+
+app.post('/api/toktok', (req, res) => {
+  if (!need(req, res)) return;
+  const { to, fare, km } = req.body || {};
+  if (!to) return res.status(400).json({ error: 'اكتب رايح فين' });
+  const driver = db.prepare("SELECT id, name, lat, lng FROM users WHERE role='courier' AND online=1 ORDER BY RANDOM() LIMIT 1").get();
+  const r = db.prepare('INSERT INTO trips (code,user_id,driver_id,from_label,to_label,km,fare,status,created_at,started_at) VALUES (?,?,?,?,?,?,?,?,?,?)')
+    .run(code('T'), req.user.id, driver ? driver.id : null, 'موقعك الحالي', String(to), Number(km) || 2.4, Number(fare) || 10, driver ? 'on_trip' : 'searching', now(), now());
+  const trip = db.prepare('SELECT * FROM trips WHERE id=?').get(Number(r.lastInsertRowid));
+  res.json({ trip: tripView(trip) });
+});
+
+function tripView(t) {
+  const d = t.driver_id ? db.prepare('SELECT id, name, phone, lat, lng, loc_at FROM users WHERE id=?').get(t.driver_id) : null;
+  return { ...t, driver: d ? { name: d.name, phone: d.phone, lat: d.lat, lng: d.lng, loc_at: d.loc_at, rating: 4.8, trips: 640 } : null };
+}
+app.get('/api/toktok/:id', (req, res) => {
+  if (!need(req, res)) return;
+  const t = db.prepare('SELECT * FROM trips WHERE id=?').get(Number(req.params.id));
+  if (!t) return res.status(404).json({ error: 'المشوار مش موجود' });
+  if (t.user_id !== req.user.id && req.user.role !== 'admin' && t.driver_id !== req.user.id) return res.status(403).json({ error: 'مش مسموح' });
+  res.json({ trip: tripView(t) });
+});
+app.get('/api/toktok', (req, res) => {
+  if (!need(req, res)) return;
+  const rows = db.prepare('SELECT * FROM trips WHERE user_id=? ORDER BY id DESC LIMIT 20').all(req.user.id);
+  res.json({ trips: rows.map(tripView) });
+});
+app.post('/api/toktok/:id/cancel', (req, res) => {
+  if (!need(req, res)) return;
+  const t = db.prepare('SELECT * FROM trips WHERE id=?').get(Number(req.params.id));
+  if (!t || (t.user_id !== req.user.id && req.user.role !== 'admin')) return res.status(404).json({ error: 'المشوار مش موجود' });
+  db.prepare("UPDATE trips SET status='cancelled', cancelled_at=? WHERE id=?").run(now(), t.id);
+  res.json({ ok: true });
+});
+app.post('/api/toktok/:id/finish', (req, res) => {
+  if (!need(req, res)) return;
+  const t = db.prepare('SELECT * FROM trips WHERE id=?').get(Number(req.params.id));
+  if (!t) return res.status(404).json({ error: 'المشوار مش موجود' });
+  db.prepare("UPDATE trips SET status='completed', ended_at=?, rating=? WHERE id=?").run(now(), Math.max(1, Math.min(5, Number(req.body.rating) || 5)), t.id);
+  addCoins(t.user_id, COIN.toktok, 'مشوار توكتوك', t.code);
+  res.json({ ok: true, coins: COIN.toktok });
+});
+
+// ----- courier -----
+app.post('/api/courier/ping', (req, res) => {
+  if (!need(req, ['courier', 'admin'])) return;
+  const { lat, lng, online } = req.body || {};
+  db.prepare('UPDATE users SET lat=?, lng=?, loc_at=?, online=? WHERE id=?')
+    .run(Number(lat) || req.user.lat, Number(lng) || req.user.lng, now(), online ? 1 : 0, req.user.id);
+  res.json({ ok: true });
+});
+app.get('/api/courier/tasks', (req, res) => {
+  if (!need(req, ['courier', 'admin'])) return;
+  const rows = db.prepare("SELECT * FROM orders WHERE courier_id=? AND status NOT IN ('delivered','cancelled') ORDER BY id DESC").all(req.user.id);
+  res.json({ tasks: rows.map(o => orderView(o)) });
+});
+app.post('/api/courier/orders/:id/status', (req, res) => {
+  if (!need(req, ['courier', 'admin'])) return;
+  const o = db.prepare('SELECT * FROM orders WHERE id=?').get(Number(req.params.id));
+  if (!o) return res.status(404).json({ error: 'الطلب مش موجود' });
+  const next = String(req.body.status || '');
+  const allowed = ['accepted', 'picked', 'on_way', 'delivered'];
+  if (!allowed.includes(next)) return res.status(400).json({ error: 'حالة غير معروفة' });
+  const stamp = next === 'accepted' ? 'accepted_at' : next === 'picked' ? 'picked_at' : next === 'delivered' ? 'delivered_at' : null;
+  db.prepare(`UPDATE orders SET status=?${stamp ? ', ' + stamp + '=?' : ''} WHERE id=?`).run(...(stamp ? [next, now(), o.id] : [next, o.id]));
+  if (next === 'delivered') addCoins(o.user_id, COIN.order, 'طلب توصيل', o.code);
+  res.json({ ok: true, order: orderView(db.prepare('SELECT * FROM orders WHERE id=?').get(o.id)) });
+});
+
+// ----- admin -----
+app.get('/api/admin/summary', (req, res) => {
+  if (!need(req, ['admin'])) return;
+  const orders = db.prepare("SELECT * FROM orders ORDER BY id DESC LIMIT 40").all();
+  const couriers = db.prepare("SELECT id, name, phone, online, lat, lng, loc_at FROM users WHERE role='courier'").all()
+    .map(c => ({ ...c, phone: masked(c.phone) }));
+  const stats = {
+    new: db.prepare("SELECT COUNT(*) c FROM orders WHERE status='new'").get().c,
+    active: db.prepare("SELECT COUNT(*) c FROM orders WHERE status IN ('accepted','picked','on_way')").get().c,
+    deliveredToday: db.prepare("SELECT COUNT(*) c FROM orders WHERE status='delivered' AND delivered_at > ?").get(now() - 864e5).c,
+    online: couriers.filter(c => c.online).length,
+    salesToday: db.prepare("SELECT COALESCE(SUM(total),0) s FROM orders WHERE status='delivered' AND delivered_at > ?").get(now() - 864e5).s,
+  };
+  const customers = db.prepare("SELECT id, name, phone FROM users WHERE role='customer' ORDER BY id DESC LIMIT 50").all();
+  res.json({ orders: orders.map(o => orderView(o)), couriers, stats, customers });
+});
+
+app.post('/api/admin/orders', (req, res) => {
+  if (!need(req, ['admin'])) return;
+  const { customerPhone, shopId, items, address, notes } = req.body || {};
+  const cust = db.prepare("SELECT * FROM users WHERE phone=?").get(String(customerPhone || ''));
+  if (!cust) return res.status(400).json({ error: 'العميل مش مسجل — لازم يكون عنده حساب' });
+  const shop = db.prepare('SELECT * FROM shops WHERE id=?').get(Number(shopId));
+  if (!shop) return res.status(400).json({ error: 'المحل مش موجود' });
+  if (!Array.isArray(items) || !items.length) return res.status(400).json({ error: 'ضيف أصناف' });
+  let subtotal = 0; const rows = [];
+  for (const it of items) {
+    const d = db.prepare('SELECT * FROM items WHERE id=? AND shop_id=?').get(Number(it.id), shop.id);
+    if (!d) continue;
+    const qty = Math.max(1, Math.min(50, Number(it.qty) || 1));
+    subtotal += d.price * qty; rows.push({ d, qty });
+  }
+  const delivery = setting('delivery_fee');
+  const service = setting('service_fee');
+  const total = subtotal + delivery + service;
+  const r = db.prepare(`INSERT INTO orders (code,user_id,shop_id,status,subtotal,delivery_fee,service_fee,discount,total,address,notes,payment,created_by,approval,created_at)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+    .run(code('W'), cust.id, shop.id, 'awaiting_approval', subtotal, delivery, service, 0, total, String(address || cust.address || '').trim(), String(notes || ''), 'cash', 'admin', 'pending', now());
+  const oid = Number(r.lastInsertRowid);
+  for (const { d, qty } of rows) db.prepare('INSERT INTO order_items (order_id,item_id,name,price,qty) VALUES (?,?,?,?,?)').run(oid, d.id, d.name, d.price, qty);
+  res.json({ order: orderView(db.prepare('SELECT * FROM orders WHERE id=?').get(oid)) });
+});
+
+app.post('/api/admin/orders/:id/assign', (req, res) => {
+  if (!need(req, ['admin'])) return;
+  const o = db.prepare('SELECT * FROM orders WHERE id=?').get(Number(req.params.id));
+  if (!o) return res.status(404).json({ error: 'الطلب مش موجود' });
+  db.prepare("UPDATE orders SET courier_id=?, status='accepted', accepted_at=? WHERE id=?").run(Number(req.body.courierId), now(), o.id);
+  res.json({ ok: true });
+});
+
+app.post('/api/admin/shops/:id/toggle', (req, res) => {
+  if (!need(req, ['admin'])) return;
+  const s = db.prepare('SELECT * FROM shops WHERE id=?').get(Number(req.params.id));
+  if (!s) return res.status(404).json({ error: 'المحل مش موجود' });
+  db.prepare('UPDATE shops SET open=? WHERE id=?').run(s.open ? 0 : 1, s.id);
+  res.json({ ok: true, open: !s.open });
+});
+
+app.post('/api/admin/items', (req, res) => {
+  if (!need(req, ['admin'])) return;
+  const { shopId, name, price } = req.body || {};
+  if (!shopId || !name || !(Number(price) > 0)) return res.status(400).json({ error: 'بيانات ناقصة' });
+  const r = db.prepare('INSERT INTO items (shop_id, name, price, sort) VALUES (?,?,?,99)').run(Number(shopId), String(name), Number(price));
+  res.json({ ok: true, id: Number(r.lastInsertRowid) });
+});
+
+// ----- games -----
+app.post('/api/games/play', (req, res) => {
+  if (!need(req, res)) return;
+  const game = String((req.body || {}).game || 'game').slice(0, 20);
+  const played = db.prepare('SELECT COUNT(*) c FROM plays WHERE user_id=? AND game=? AND day=?').get(req.user.id, game, day()).c;
+  if (played >= 3) return res.json({ coins: 0, capped: true, message: 'خلصت لعب النهاردة في اللعبة دي — تعال بكرة' });
+  db.prepare('INSERT INTO plays (user_id, game, coins, day, created_at) VALUES (?,?,?,?,?)').run(req.user.id, game, COIN.game, day(), now());
+  addCoins(req.user.id, COIN.game, 'لعبة ' + game, day());
+  res.json({ coins: COIN.game });
+});
+
+app.get('/api/healthz', (req, res) => res.json({ ok: true, store: 'sqlite', users: db.prepare('SELECT COUNT(*) c FROM users').get().c }));
+
+
+// ----- item options -----
+const ADDONS = {
+  breakfast: [{ name: 'جبنة زيادة', price: 5 }, { name: 'بصل مقلي', price: 3 }],
+  grill: [{ name: 'عيش إضافي', price: 5 }, { name: 'صوص حار', price: 3 }],
+  sweets: [{ name: 'مكسرات زيادة', price: 15 }],
+  fateer: [{ name: 'جبنة زيادة', price: 8 }],
+  butcher: [{ name: 'تنظيف وتقطيع', price: 10 }],
+};
+if (!db.prepare("SELECT COUNT(*) c FROM items WHERE options<>''").get().c) {
+  const secs = db.prepare('SELECT id, icon FROM sections').all();
+  for (const sec of secs) {
+    const addons = ADDONS[sec.icon] || [];
+    const opts = JSON.stringify({ addons });
+    db.prepare('UPDATE items SET options=? WHERE shop_id IN (SELECT id FROM shops WHERE section_id=?)').run(opts, sec.id);
+  }
+}
+const parseOpts = (s) => { try { return JSON.parse(s || '{}'); } catch (e) { return {}; } };
+function priceOf(item, size, addons) {
+  const o = parseOpts(item.options);
+  let p = item.price;
+  const sz = (o.sizes || []).find((x) => x.name === size);
+  if (sz) p += sz.delta;
+  for (const a of addons || []) {
+    const ad = (o.addons || []).find((x) => x.name === a);
+    if (ad) p += ad.price;
+  }
+  return p;
+}
+
+app.get('/api/search', (req, res) => {
+  const q = String(req.query.q || '').trim();
+  if (q.length < 2) return res.json({ items: [], shops: [] });
+  const items = db.prepare(`SELECT i.id, i.name, i.price, s.id shop_id, s.name shop_name FROM items i JOIN shops s ON s.id=i.shop_id
+    WHERE i.name LIKE ? LIMIT 20`).all('%' + q + '%');
+  const shops = db.prepare('SELECT id, name FROM shops WHERE name LIKE ? LIMIT 10').all('%' + q + '%');
+  res.json({ items, shops });
+});
+
+app.get('/api/reorder', (req, res) => {
+  if (!need(req, res)) return;
+  const last = db.prepare("SELECT * FROM orders WHERE user_id=? AND status='delivered' ORDER BY id DESC LIMIT 1").get(req.user.id);
+  if (!last) return res.json({ order: null });
+  res.json({ order: orderView(last) });
+});
+
+
+app.get('/api/fees', (req, res) => res.json({ delivery: setting('delivery_fee'), service: setting('service_fee') }));
+app.get('/api/admin/settings', (req, res) => {
+  if (!need(req, ['admin'])) return;
+  res.json({ delivery: setting('delivery_fee'), service: setting('service_fee') });
+});
+app.post('/api/admin/settings', (req, res) => {
+  if (!need(req, ['admin'])) return;
+  const d = Number((req.body || {}).delivery), s = Number((req.body || {}).service);
+  if (!(d >= 0) || !(s >= 0)) return res.status(400).json({ error: 'أرقام غير صحيحة' });
+  db.prepare("INSERT INTO settings (key,value) VALUES ('delivery_fee',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(String(d));
+  db.prepare("INSERT INTO settings (key,value) VALUES ('service_fee',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(String(s));
+  res.json({ delivery: d, service: s });
+});
+
+app.get('/r/:code', (req, res) => {
+  const o = db.prepare('SELECT * FROM orders WHERE code=?').get(String(req.params.code));
+  if (!o) return res.status(404).send('الفاتورة مش موجودة');
+  const items = db.prepare('SELECT name, price, qty FROM order_items WHERE order_id=?').all(o.id);
+  const shop = db.prepare('SELECT name FROM shops WHERE id=?').get(o.shop_id);
+  const dt = new Date(o.created_at).toLocaleString('ar-EG', { timeZone: 'Africa/Cairo', dateStyle: 'full', timeStyle: 'short' });
+  const n = (x) => String(x).replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[d]);
+  const m = (x) => n(Math.round(Number(x) || 0)) + ' ج';
+  res.send(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1"><title>فاتورة ${o.code}</title>
+  <style>
+  *{box-sizing:border-box}body{font-family:'IBM Plex Sans Arabic',system-ui,sans-serif;background:#F5F3EC;color:#15211C;margin:0;padding:18px}
+  .rc{max-width:430px;margin:0 auto;background:#fff;border-radius:20px;padding:22px;box-shadow:0 10px 30px rgba(24,40,32,.08)}
+  h1{font-size:20px;margin:0 0 2px}.sub{color:#77827C;font-size:12px;margin-bottom:14px}
+  .row{display:flex;justify-content:space-between;gap:10px;padding:7px 0;font-size:13.5px}
+  .muted{color:#77827C}.line{height:1px;background:#E8E4D8;margin:10px 0}
+  .tot{font-size:17px;font-weight:700}.brand{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+  .logo{width:38px;height:38px;border-radius:12px;background:#14553C;color:#fff;display:grid;place-items:center;font-weight:700}
+  .badge{background:#E4EFE8;color:#14553C;border-radius:9px;padding:3px 9px;font-size:11px;font-weight:600}
+  @media print{body{background:#fff;padding:0}.rc{box-shadow:none;border:0}}
+  </style></head><body><div class="rc">
+  <div class="brand"><div class="logo">و</div><div><h1>وصلي</h1><div class="sub">قها، القليوبية</div></div></div>
+  <div class="row"><span class="muted">رقم الأوردر</span><b>${o.code}</b></div>
+  <div class="row"><span class="muted">التاريخ</span><span>${dt}</span></div>
+  <div class="row"><span class="muted">المحل</span><span>${shop ? shop.name : ''}</span></div>
+  <div class="row"><span class="muted">الحالة</span><span class="badge">${o.status === 'delivered' ? 'تم التسليم' : 'جاري'}</span></div>
+  <div class="line"></div>
+  ${items.map((i) => `<div class="row"><span>${i.name} (${n(i.qty)})</span><span>${m(i.price * i.qty)}</span></div>`).join('')}
+  <div class="line"></div>
+  <div class="row"><span class="muted">الأصناف</span><span>${m(o.subtotal)}</span></div>
+  <div class="row"><span class="muted">التوصيل</span><span>${m(o.delivery_fee)}</span></div>
+  <div class="row"><span class="muted">خدمة التطبيق</span><span>${m(o.service_fee ?? 2)}</span></div>
+  ${o.discount ? `<div class="row" style="color:#1E8A5F"><span>خصم كوينزي</span><span>− ${m(o.discount)}</span></div>` : ''}
+  <div class="line"></div>
+  <div class="row tot"><span>الإجمالي</span><span>${m(o.total)}</span></div>
+  <div class="row"><span class="muted">الدفع</span><span>كاش</span></div>
+  <div class="line"></div>
+  <div class="row muted" style="font-size:11.5px"><span>${o.address || ''}</span></div>
+  </div></body></html>`);
+});
+
+app.get('/admin', (req, res) => res.sendFile(path.join(__dirname, 'public', 'admin.html')));
+app.get('/courier', (req, res) => res.sendFile(path.join(__dirname, 'public', 'courier.html')));
+app.get('*', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
+
+app.listen(PORT, () => console.log('Wasly on ' + PORT));
