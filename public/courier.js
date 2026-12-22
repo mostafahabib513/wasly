@@ -1,5 +1,5 @@
 const $=(s,r=document)=>r.querySelector(s);
-const AR='٠١٢٣٤٥٦٧٨٩';const num=n=>String(n??'').replace(/\d/g,d=>AR[+d]);
+const AR='0123456789';const num=n=>String(n??'').replace(/\d/g,d=>AR[+d]);
 const money=n=>num(Math.round(Number(n)||0))+' ج';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const LABEL={new:'جديد',accepted:'روح للمحل',picked:'استلمت — في الطريق',on_way:'في الطريق للعميل',delivered:'تم التسليم',cancelled:'ملغي',awaiting_approval:'مستني موافقة'};
