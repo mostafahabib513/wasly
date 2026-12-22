@@ -613,9 +613,9 @@ function viewGames() {
     ${board ? `<div class="small muted" style="margin-top:10px">مكانك #${num(board.rank)} · نقاطك ${num(board.mine)}${board.gap ? ` · فاضلك ${num(board.gap)} نقطة تسبق اللي قبلك` : ''}</div>` : ''}
   </div>
   <div class="card"><h4 style="margin:0 0 4px">تكسب كوينز من إيه؟</h4>
-    <div class="row small" style="padding:7px 0"><span>${icon('bag', 16)} طلب توصيل</span><b>+ ${num(today ? today.rates.order : 50)}</b></div>
-    <div class="row small" style="padding:7px 0"><span>${icon('tuktuk', 16)} مشوار توكتوك</span><b>+ ${num(today ? today.rates.toktok : 30)}</b></div>
-    <div class="row small" style="padding:7px 0"><span>${icon('game', 16)} اللعبة اليومية</span><b>+ ${num(today ? today.rates.game : 5)}</b></div>
+    <div class="row small" style="padding:7px 0"><span>${icon('bag', 16)} طلب توصيل</span><b><span dir="ltr">+${num(today ? today.rates.order : 50)}</span></b></div>
+    <div class="row small" style="padding:7px 0"><span>${icon('tuktuk', 16)} مشوار توكتوك</span><b><span dir="ltr">+${num(today ? today.rates.toktok : 30)}</span></b></div>
+    <div class="row small" style="padding:7px 0"><span>${icon('game', 16)} اللعبة اليومية</span><b><span dir="ltr">+${num(today ? today.rates.game : 5)}</span></b></div>
   </div>
   <div style="height:64px"></div>`;
 }
