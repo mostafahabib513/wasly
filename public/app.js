@@ -1,6 +1,6 @@
 /* Wasly */
 const $ = (s, r = document) => r.querySelector(s);
-const AR = '٠١٢٣٤٥٦٧٨٩';
+const AR = '0123456789';
 const num = (n) => String(n ?? '').replace(/\d/g, (d) => AR[+d]);
 const money = (n) => num(Math.round(Number(n) || 0)) + ' ج';
 const icon = (name, size = 22) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-${name}"/></svg>`;
@@ -126,7 +126,7 @@ function viewAuth() {
         <button data-act="authtab" data-tab="signup">حساب جديد</button>
       </div>
       <div class="field"><label>رقم الموبايل</label><input class="input" id="a-phone" inputmode="numeric" placeholder="01xxxxxxxxx" value="01012345678"></div>
-      <div class="field"><label>الباسورد</label><input class="input" id="a-pass" type="password" placeholder="٦ حروف على الأقل" value="wasly1234"></div>
+      <div class="field"><label>الباسورد</label><input class="input" id="a-pass" type="password" placeholder="6 حروف على الأقل" value="wasly1234"></div>
       <div class="field hide" id="a-name-wrap"><label>اسمك</label><input class="input" id="a-name" placeholder="الاسم"></div>
       <button class="btn btn-primary" data-act="auth">دخول</button>
     </div>
@@ -457,7 +457,7 @@ function viewOrder(id) {
   </div>
   <div class="card">
     <div class="row" style="margin-bottom:6px"><h4 style="margin:0">الفاتورة</h4><span class="tag">${esc(o.code)}</span></div>
-    <div class="tiny muted" style="margin-bottom:10px">${new Date(o.created_at).toLocaleString('ar-EG', { dateStyle: 'full', timeStyle: 'short' })}</div>
+    <div class="tiny muted" style="margin-bottom:10px">${new Date(o.created_at).toLocaleString('ar-EG-u-nu-latn', { dateStyle: 'full', timeStyle: 'short' })}</div>
     ${o.items.map((i) => `<div class="cartline">
       <img src="${i.img || ''}" alt="">
       <div class="b"><div class="n">${esc(i.name)}</div><div class="p">${money(i.price)} · الكمية ${num(i.qty)}</div></div>
@@ -537,7 +537,7 @@ function viewCoins() {
   <div class="card" style="background:linear-gradient(140deg,var(--accent-soft),var(--surface))">
     <div class="row"><div><div class="small muted">رصيدك</div><div style="font-size:34px;font-weight:700;margin-top:2px">${num(d.balance)}</div></div>
       <div style="width:54px;height:54px;border-radius:18px;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center">${icon('coins', 26)}</div></div>
-    <div class="small muted" style="margin-top:8px">الكوينز بتتخصم تلقائي على طلبك الجاي — أقصى ${money(d.cap)} أو ١٠٪.</div>
+    <div class="small muted" style="margin-top:8px">الكوينز بتتخصم تلقائي على طلبك الجاي — أقصى ${money(d.cap)} أو 10٪.</div>
   </div>
   <div class="card"><h4>بتكسب كام؟</h4>
     <div class="row small" style="padding:7px 0"><span>${icon('bag', 16)} طلب توصيل</span><b>+ ${num(d.rates.order)}</b></div>
@@ -548,7 +548,7 @@ function viewCoins() {
     <div class="row" style="margin-bottom:10px"><h4 style="margin:0">السجل</h4><button class="pill" data-go="#/games">${icon('game', 15)} العب واكسب</button></div>
     ${d.log.length ? d.log.map((l) => `<div class="row small" style="padding:7px 0;border-bottom:1px solid var(--line)">
       <div><div>${esc(l.reason)}</div><div class="tiny muted">${timeAgo(l.created_at)}${l.ref ? ' · ' + esc(l.ref) : ''}</div></div>
-      <b style="color:var(--ok)">+ ${num(l.amount)}</b></div>`).join('') : '<div class="small muted">لسه مفيش كوينز — أول طلب يوصلك +٥٠</div>'}
+      <b style="color:var(--ok)">+ ${num(l.amount)}</b></div>`).join('') : '<div class="small muted">لسه مفيش كوينز — أول طلب يوصلك +50</div>'}
   </div><div style="height:12px"></div>`;
 }
 function viewLeaderboard() {
@@ -564,11 +564,11 @@ function viewLeaderboard() {
   <div class="card">${d.rows.map((r, i) => `<div class="row" style="padding:9px 0;border-bottom:1px solid var(--line)">
     <div style="display:flex;align-items:center;gap:10px"><div class="avatar" style="width:32px;height:32px;font-size:13px;background:${i < 3 ? 'var(--accent)' : 'var(--surface-3)'};color:${i < 3 ? 'var(--accent-ink)' : 'var(--text)'}">${num(i + 1)}</div>
     <span style="font-weight:${r.id === S.me.id ? 700 : 500}">${esc(r.name)}${r.id === S.me.id ? ' (إنت)' : ''}</span></div><b>${num(r.pts)}</b></div>`).join('')}</div>
-  <div class="card"><div class="small muted">جوايز آخر الشهر: أول ٣ — هدية + توصيل مجاني شهر كامل.</div></div><div style="height:12px"></div>`;
+  <div class="card"><div class="small muted">جوايز آخر الشهر: أول 3 — هدية + توصيل مجاني شهر كامل.</div></div><div style="height:12px"></div>`;
 }
 
 /* ---------- games ---------- */
-const GAMES = [{ id: 'wasalni', name: 'وصّلني', desc: 'اضغط على التوكتوك ٨ مرات في ١٥ ثانية', icon: 'tuktuk' }, { id: 'kelma', name: 'كلمة وكيلو', desc: 'اختار المعنى الصح', icon: 'game' }, { id: 'khammen', name: 'خمّن الأوردر', desc: 'خمّن دقايق وصول الطلب', icon: 'clock' }];
+const GAMES = [{ id: 'wasalni', name: 'وصّلني', desc: 'اضغط على التوكتوك 8 مرات في 15 ثانية', icon: 'tuktuk' }, { id: 'kelma', name: 'كلمة وكيلو', desc: 'اختار المعنى الصح', icon: 'game' }, { id: 'khammen', name: 'خمّن الأوردر', desc: 'خمّن دقايق وصول الطلب', icon: 'clock' }];
 function viewGames() {
   const d = S.data['games'] || {};
   const today = d.today || null;
@@ -577,7 +577,7 @@ function viewGames() {
   const coins = today ? today.coins : (S.me ? S.me.coins : 0);
   const top = board ? board.rows.slice(0, 3) : [];
   return `<div class="topbar"><button class="icon-btn" data-go="#/home">${icon('back', 18)}</button>
-    <div class="who"><div class="addr" style="font-size:19px">ألعاب الوقت الضايع</div><div class="hello">كل لعبة +٥ كوينز · ٣ مرات في اليوم</div></div></div>
+    <div class="who"><div class="addr" style="font-size:19px">ألعاب الوقت الضايع</div><div class="hello">كل لعبة +5 كوينز · 3 مرات في اليوم</div></div></div>
 
   <div class="card" style="background:linear-gradient(140deg,var(--accent-soft),var(--surface));margin:0 18px 14px">
     <div class="row" style="align-items:flex-start">
@@ -585,7 +585,7 @@ function viewGames() {
         <div style="font-size:34px;font-weight:700;margin-top:2px;line-height:1.1;white-space:nowrap">${num(coins)}<span style="font-size:13px;font-weight:500;color:var(--muted);margin-right:5px">كوينز</span></div></div>
       <div style="width:54px;height:54px;border-radius:18px;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;flex:none">${icon('coins', 26)}</div>
     </div>
-    <div class="small muted" style="margin-top:8px">بتتخصم تلقائي على طلبك الجاي — أقصى ${money(today ? today.cap : 15)} أو ١٠٪.</div>
+    <div class="small muted" style="margin-top:8px">بتتخصم تلقائي على طلبك الجاي — أقصى ${money(today ? today.cap : 15)} أو 10٪.</div>
     <button class="pill" style="margin-top:10px" data-go="#/coins">اعرف أكتر</button>
   </div>
 
@@ -621,14 +621,14 @@ function openGame(id) {
   const g = GAMES.find((x) => x.id === id);
   if (!g) return;
   let body = '';
-  if (id === 'wasalni') body = `<div class="small muted" style="margin-bottom:12px">اضغط على التوكتوك اللي يظهر في مكان عشوائي — ٨ ضغطات في ١٥ ثانية.</div>
+  if (id === 'wasalni') body = `<div class="small muted" style="margin-bottom:12px">اضغط على التوكتوك اللي يظهر في مكان عشوائي — 8 ضغطات في 15 ثانية.</div>
     <div id="g-arena" style="position:relative;height:260px;border-radius:18px;background:var(--surface-3);overflow:hidden">
       <button id="g-target" class="icon-btn solid" style="position:absolute;width:52px;height:52px;border-radius:16px">${icon('tuktuk', 24)}</button></div>
-    <div class="row" style="margin-top:12px"><span id="g-score" class="pill">٠ / ٨</span><span id="g-time" class="pill">١٥ ث</span></div>`;
+    <div class="row" style="margin-top:12px"><span id="g-score" class="pill">0 / 8</span><span id="g-time" class="pill">15 ث</span></div>`;
   if (id === 'kelma') body = `<div class="small muted" style="margin-bottom:12px">اختار معنى الكلمة الصح.</div><div id="g-word" style="font-size:24px;font-weight:700;text-align:center;margin:18px 0"></div><div id="g-opts" style="display:grid;gap:8px"></div>`;
   if (id === 'khammen') body = `<div class="small muted" style="margin-bottom:12px">خمّن هيوصل بعد كام دقيقة — لو قربت دقيقتين تكسب.</div>
     <input type="range" id="g-range" min="5" max="45" value="20" style="width:100%;accent-color:var(--brand)">
-    <div style="text-align:center;font-size:26px;font-weight:700;margin:10px 0" id="g-val">٢٠ دقيقة</div>
+    <div style="text-align:center;font-size:26px;font-weight:700;margin:10px 0" id="g-val">20 دقيقة</div>
     <button class="btn btn-primary" data-act="game-submit" data-g="khammen">خمّن</button>`;
   const wrap = document.createElement('div');
   wrap.className = 'sheet-wrap'; wrap.id = 'game-sheet';
@@ -643,7 +643,7 @@ function startWasalni() {
   const arena = $('#g-arena'), t = $('#g-target');
   const move = () => { t.style.left = Math.random() * (arena.clientWidth - 60) + 'px'; t.style.top = Math.random() * (arena.clientHeight - 60) + 'px'; };
   move();
-  t.onclick = () => { score++; $('#g-score').textContent = num(score) + ' / ٨'; move(); if (score >= 8) { clearInterval(timer); $('#game-sheet')?.remove(); winGame('wasalni'); } };
+  t.onclick = () => { score++; $('#g-score').textContent = num(score) + ' / 8'; move(); if (score >= 8) { clearInterval(timer); $('#game-sheet')?.remove(); winGame('wasalni'); } };
   const timer = setInterval(() => { left--; $('#g-time').textContent = num(left) + ' ث'; if (left <= 0) { clearInterval(timer); if (score < 8) toast('خلص الوقت — جرّب تاني'); } }, 1000);
 }
 const WORDS = [['مشوار', ['رحلة', 'أكلة', 'لعبة']], ['سلة', ['شنطة', 'عربية', 'باب']], ['مندوب', ['اللي بيوصل الطلب', 'صاحب المحل', 'السواق']], ['أجرة', ['تمن المشوار', 'تمن الأكل', 'خصم']]];
