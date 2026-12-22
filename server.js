@@ -9,7 +9,7 @@ const DB_PATH = process.env.DB_PATH || path.join(__dirname, 'data', 'wasly.db');
 fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
 const db = new DatabaseSync(DB_PATH);
 db.exec('PRAGMA journal_mode = WAL');
-try { db.exec('ALTER TABLE orders ADD COLUMN service_fee REAL DEFAULT 2'); } catch (e) {}
+try { db.exec('ALTER TABLE orders ADD COLUMN service_fee REAL DEFAULT 2.5'); } catch (e) {}
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY AUTOINCREMENT, phone TEXT UNIQUE NOT NULL, name TEXT, password_hash TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'customer', address TEXT DEFAULT '', coins INTEGER DEFAULT 0, online INTEGER DEFAULT 0, lat REAL, lng REAL, loc_at INTEGER, created_at INTEGER);
@@ -17,7 +17,7 @@ CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user_id INTEGER NOT
 CREATE TABLE IF NOT EXISTS sections (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, icon TEXT NOT NULL, sort INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS shops (id INTEGER PRIMARY KEY AUTOINCREMENT, section_id INTEGER NOT NULL, name TEXT NOT NULL, tagline TEXT DEFAULT '', rating REAL DEFAULT 4.7, reviews INTEGER DEFAULT 40, minutes INTEGER DEFAULT 25, distance_km REAL DEFAULT 1.0, badge TEXT DEFAULT '', open INTEGER DEFAULT 1, sort INTEGER DEFAULT 0, phone TEXT DEFAULT '', img TEXT DEFAULT '');
 CREATE TABLE IF NOT EXISTS items (id INTEGER PRIMARY KEY AUTOINCREMENT, shop_id INTEGER NOT NULL, name TEXT NOT NULL, price REAL NOT NULL, unit TEXT DEFAULT '', available INTEGER DEFAULT 1, sort INTEGER DEFAULT 0, options TEXT DEFAULT '', img TEXT DEFAULT '');
-CREATE TABLE IF NOT EXISTS orders (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT UNIQUE, user_id INTEGER, shop_id INTEGER, courier_id INTEGER, status TEXT DEFAULT 'new', subtotal REAL DEFAULT 0, delivery_fee REAL DEFAULT 10, discount REAL DEFAULT 0, total REAL DEFAULT 0, address TEXT, notes TEXT DEFAULT '', payment TEXT DEFAULT 'cash', created_by TEXT DEFAULT 'customer', approval TEXT DEFAULT 'none', rating INTEGER, created_at INTEGER, accepted_at INTEGER, picked_at INTEGER, delivered_at INTEGER, cancelled_at INTEGER, service_fee REAL DEFAULT 2);
+CREATE TABLE IF NOT EXISTS orders (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT UNIQUE, user_id INTEGER, shop_id INTEGER, courier_id INTEGER, status TEXT DEFAULT 'new', subtotal REAL DEFAULT 0, delivery_fee REAL DEFAULT 10, discount REAL DEFAULT 0, total REAL DEFAULT 0, address TEXT, notes TEXT DEFAULT '', payment TEXT DEFAULT 'cash', created_by TEXT DEFAULT 'customer', approval TEXT DEFAULT 'none', rating INTEGER, created_at INTEGER, accepted_at INTEGER, picked_at INTEGER, delivered_at INTEGER, cancelled_at INTEGER, service_fee REAL DEFAULT 2.5);
 CREATE TABLE IF NOT EXISTS order_items (id INTEGER PRIMARY KEY AUTOINCREMENT, order_id INTEGER, item_id INTEGER, name TEXT, price REAL, qty INTEGER);
 CREATE TABLE IF NOT EXISTS trips (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT UNIQUE, user_id INTEGER, driver_id INTEGER, from_label TEXT, to_label TEXT, km REAL DEFAULT 2.4, fare REAL DEFAULT 10, status TEXT DEFAULT 'searching', rating INTEGER, created_at INTEGER, started_at INTEGER, ended_at INTEGER, cancelled_at INTEGER);
 CREATE TABLE IF NOT EXISTS coin_log (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, amount INTEGER, reason TEXT, ref TEXT, created_at INTEGER);
@@ -25,8 +25,9 @@ CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS plays (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, game TEXT, coins INTEGER, day TEXT, created_at INTEGER);
 `);
 
-const FEE_DEFAULTS = { delivery_fee: '10', service_fee: '2' };
+const FEE_DEFAULTS = { delivery_fee: '10', service_fee: '2.5' };
 for (const [k, v] of Object.entries(FEE_DEFAULTS)) db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?,?)').run(k, v);
+db.prepare("UPDATE settings SET value='2.5' WHERE key='service_fee' AND value IN ('2','2.0')").run();
 const setting = (k) => { const r = db.prepare('SELECT value FROM settings WHERE key=?').get(k); return Number(r ? r.value : FEE_DEFAULTS[k]); };
 const now = () => Date.now();
 const day = () => new Date().toISOString().slice(0, 10);
@@ -228,22 +229,13 @@ app.post('/api/orders', (req, res) => {
 
   const delivery = setting('delivery_fee');
   const service = setting('service_fee');
-  let coinsUsed = 0, discount = 0;
-  if (req.user.coins > 0) {
-    const cap = Math.min(DISCOUNT_CAP, Math.round(subtotal * 0.1));
-    discount = Math.min(cap, req.user.coins);
-    coinsUsed = discount;
-  }
-  const total = Math.max(0, subtotal + delivery + service - discount);
+  const discount = 0;
+  const total = subtotal + delivery + service;
   const r = db.prepare(`INSERT INTO orders (code,user_id,shop_id,status,subtotal,delivery_fee,service_fee,discount,total,address,notes,payment,created_by,approval,created_at)
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
     .run(code('W'), req.user.id, shop.id, 'new', subtotal, delivery, service, discount, total, String(address).trim(), String(notes || ''), 'cash', 'customer', 'none', now());
   const oid = Number(r.lastInsertRowid);
   for (const { item, qty, unit, label } of rows) db.prepare('INSERT INTO order_items (order_id,item_id,name,price,qty) VALUES (?,?,?,?,?)').run(oid, item.id, label, unit, qty);
-  if (coinsUsed) {
-    db.prepare('UPDATE users SET coins = coins - ? WHERE id=?').run(coinsUsed, req.user.id);
-    db.prepare('INSERT INTO coin_log (user_id, amount, reason, ref, created_at) VALUES (?,?,?,?,?)').run(req.user.id, -coinsUsed, 'خصم على طلب', code('W'), now());
-  }
   res.json({ order: orderView(db.prepare('SELECT * FROM orders WHERE id=?').get(oid)) });
 });
 
@@ -613,8 +605,7 @@ app.get('/r/:code', (req, res) => {
     <div class="totals">
       <div class="row"><span>الأصناف</span><b>${m(o.subtotal)}</b></div>
       <div class="row"><span>التوصيل</span><b>${m(o.delivery_fee)}</b></div>
-      <div class="row"><span>خدمة التطبيق</span><b>${m(o.service_fee ?? 2)}</b></div>
-      ${o.discount ? `<div class="row" style="color:#1E8A5F"><span>خصم كوينزي</span><b style="color:#1E8A5F">− ${m(o.discount)}</b></div>` : ''}
+      <div class="row"><span>خدمة التطبيق</span><b>${m(o.service_fee ?? 2.5)}</b></div>
     </div>
     <div class="grand"><span class="l">الإجمالي · كاش</span><span class="v">${m(o.total)}</span></div>
     <div class="foot">
