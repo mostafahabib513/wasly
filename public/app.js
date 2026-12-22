@@ -570,12 +570,44 @@ function viewLeaderboard() {
 /* ---------- games ---------- */
 const GAMES = [{ id: 'wasalni', name: 'وصّلني', desc: 'اضغط على التوكتوك ٨ مرات في ١٥ ثانية', icon: 'tuktuk' }, { id: 'kelma', name: 'كلمة وكيلو', desc: 'اختار المعنى الصح', icon: 'game' }, { id: 'khammen', name: 'خمّن الأوردر', desc: 'خمّن دقايق وصول الطلب', icon: 'clock' }];
 function viewGames() {
-  return `<div class="topbar"><button class="icon-btn" data-go="#/coins">${icon('back', 18)}</button>
+  const d = S.data['games'] || {};
+  const today = d.today || null;
+  const board = d.board || null;
+  const counts = (today && today.counts) || {};
+  const coins = today ? today.coins : (S.me ? S.me.coins : 0);
+  const top = board ? board.rows.slice(0, 3) : [];
+  return `<div class="topbar"><button class="icon-btn" data-go="#/home">${icon('back', 18)}</button>
     <div class="who"><div class="addr" style="font-size:19px">ألعاب الوقت الضايع</div><div class="hello">كل لعبة +٥ كوينز · ٣ مرات في اليوم</div></div></div>
-  ${GAMES.map((g) => `<div class="gamecard" data-act="game-open" data-g="${g.id}">
-    <div class="ic">${icon(g.icon, 26)}</div>
-    <div style="flex:1"><div class="nm">${g.name}</div><div class="ds">${g.desc}</div><div class="tag" style="margin-top:6px;display:inline-block">+${num(5)} كوينز</div></div>
-    <button class="play">العب</button></div>`).join('')}
+
+  <div class="card" style="background:linear-gradient(140deg,var(--accent-soft),var(--surface));margin:0 18px 14px">
+    <div class="row"><div><div class="small muted">كوينزك</div>
+      <div style="font-size:32px;font-weight:700;margin-top:2px">${num(coins)}</div></div>
+      <div style="width:54px;height:54px;border-radius:18px;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center">${icon('coins', 26)}</div></div>
+    <div class="row" style="margin-top:10px"><span class="small muted" style="flex:1">بتتخصم تلقائي على طلبك الجاي</span>
+      <button class="pill" data-go="#/coins">اعرف أكتر</button></div>
+  </div>
+
+  ${GAMES.map((g) => {
+    const n = counts[g.id] || 0;
+    return `<div class="gamecard" data-act="game-open" data-g="${g.id}">
+    <div class="ic">${icon(g.icon, 28)}</div>
+    <div style="flex:1"><div class="nm">${g.name}</div><div class="ds">${g.desc}</div>
+      <div class="row" style="margin-top:8px;gap:8px">
+        <span class="tag">+${num(5)} كوينز</span>
+        <span style="display:flex;gap:4px;align-items:center">${[0, 1, 2].map((i) => `<span class="gdot${i < n ? ' on' : ''}"></span>`).join('')}
+        <span class="small muted" style="margin-right:4px">${num(n)}/${num(3)}</span></span>
+      </div></div>
+    <button class="play">${n >= 3 ? 'بكرة' : 'العب'}</button></div>`;
+  }).join('')}
+
+  <div class="card"><div class="row" style="margin-bottom:6px"><h4 style="margin:0">متصدري الأسبوع</h4>
+    <button class="pill" data-go="#/leaderboard">${icon('trophy', 15)} الكل</button></div>
+    ${top.length ? top.map((r, i) => `<div class="row" style="padding:8px 0;border-bottom:1px solid var(--line)">
+      <div style="display:flex;align-items:center;gap:10px"><div class="avatar" style="width:30px;height:30px;font-size:12px;background:${i === 0 ? 'var(--accent)' : 'var(--surface-3)'};color:${i === 0 ? 'var(--accent-ink)' : 'var(--text)'}">${num(i + 1)}</div>
+      <span style="font-weight:${S.me && r.id === S.me.id ? 700 : 500}">${esc(r.name)}${S.me && r.id === S.me.id ? ' (إنت)' : ''}</span></div>
+      <b>${num(r.pts)}</b></div>`).join('') : '<div class="small muted">لسه محدش كسب — كن أول واحد</div>'}
+    ${board ? `<div class="small muted" style="margin-top:10px">مكانك #${num(board.rank)} · نقاطك ${num(board.mine)}${board.gap ? ` · فاضلك ${num(board.gap)} نقطة تسبق اللي قبلك` : ''}</div>` : ''}
+  </div>
   <div style="height:12px"></div>`;
 }
 function openGame(id) {
@@ -795,6 +827,7 @@ async function ensureData(r) {
   }
   if (r === '#/coins') { if (!S.data['coins']) { S.data['coins'] = await api('/api/coins'); render(); } return; }
   if (r === '#/leaderboard') { if (!S.data['board']) { S.data['board'] = await api('/api/leaderboard'); render(); } return; }
+  if (r === '#/games') { if (!S.data['games']) { S.data['games'] = { today: await api('/api/games/today'), board: await api('/api/leaderboard') }; render(); } return; }
   if (r === '#/home') {
     if (!S.data['orders']) S.data['orders'] = await api('/api/orders');
     if (!S.data['last']) { try { S.data['last'] = (await api('/api/reorder')).order; } catch (e) { S.data['last'] = null; } }
