@@ -538,43 +538,86 @@ app.post('/api/admin/settings', (req, res) => {
 
 app.get('/r/:code', (req, res) => {
   const o = db.prepare('SELECT * FROM orders WHERE code=?').get(String(req.params.code));
-  if (!o) return res.status(404).send('الفاتورة مش موجودة');
-  const items = db.prepare('SELECT name, price, qty FROM order_items WHERE order_id=?').all(o.id);
-  const shop = db.prepare('SELECT name FROM shops WHERE id=?').get(o.shop_id);
+  if (!o) return res.status(404).send('<body style="font-family:sans-serif;padding:40px;text-align:center">الفاتورة مش موجودة</body>');
+  const items = db.prepare('SELECT oi.name, oi.price, oi.qty, i.img FROM order_items oi LEFT JOIN items i ON i.id = oi.item_id WHERE oi.order_id=?').all(o.id);
+  const shop = db.prepare('SELECT name, img, rating, minutes FROM shops WHERE id=?').get(o.shop_id);
   const dt = new Date(o.created_at).toLocaleString('ar-EG', { timeZone: 'Africa/Cairo', dateStyle: 'full', timeStyle: 'short' });
   const n = (x) => String(x).replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[d]);
   const m = (x) => n(Math.round(Number(x) || 0)) + ' ج';
+  const done = o.status === 'delivered';
+  const st = { new: 'تم الإرسال', assigned: 'مع المندوب', accepted: 'المندوب قبل', on_way: 'في الطريق', delivered: 'تم التسليم' }[o.status] || 'جاري';
   res.send(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1"><title>فاتورة ${o.code}</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1"><title>فاتورة ${o.code} · وصلي</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;700;800&family=Tajawal:wght@400;500;700&display=swap" rel="stylesheet">
   <style>
-  *{box-sizing:border-box}body{font-family:'IBM Plex Sans Arabic',system-ui,sans-serif;background:#F5F3EC;color:#15211C;margin:0;padding:18px}
-  .rc{max-width:430px;margin:0 auto;background:#fff;border-radius:20px;padding:22px;box-shadow:0 10px 30px rgba(24,40,32,.08)}
-  h1{font-size:20px;margin:0 0 2px}.sub{color:#77827C;font-size:12px;margin-bottom:14px}
-  .row{display:flex;justify-content:space-between;gap:10px;padding:7px 0;font-size:13.5px}
-  .muted{color:#77827C}.line{height:1px;background:#E8E4D8;margin:10px 0}
-  .tot{font-size:17px;font-weight:700}.brand{display:flex;align-items:center;gap:10px;margin-bottom:14px}
-  .logo{width:38px;height:38px;border-radius:12px;background:#14553C;color:#fff;display:grid;place-items:center;font-weight:700}
-  .badge{background:#E4EFE8;color:#14553C;border-radius:9px;padding:3px 9px;font-size:11px;font-weight:600}
-  @media print{body{background:#fff;padding:0}.rc{box-shadow:none;border:0}}
-  </style></head><body><div class="rc">
-  <div class="brand"><div class="logo">و</div><div><h1>وصلي</h1><div class="sub">قها، القليوبية</div></div></div>
-  <div class="row"><span class="muted">رقم الأوردر</span><b>${o.code}</b></div>
-  <div class="row"><span class="muted">التاريخ</span><span>${dt}</span></div>
-  <div class="row"><span class="muted">المحل</span><span>${shop ? shop.name : ''}</span></div>
-  <div class="row"><span class="muted">الحالة</span><span class="badge">${o.status === 'delivered' ? 'تم التسليم' : 'جاري'}</span></div>
-  <div class="line"></div>
-  ${items.map((i) => `<div class="row"><span>${i.name} (${n(i.qty)})</span><span>${m(i.price * i.qty)}</span></div>`).join('')}
-  <div class="line"></div>
-  <div class="row"><span class="muted">الأصناف</span><span>${m(o.subtotal)}</span></div>
-  <div class="row"><span class="muted">التوصيل</span><span>${m(o.delivery_fee)}</span></div>
-  <div class="row"><span class="muted">خدمة التطبيق</span><span>${m(o.service_fee ?? 2)}</span></div>
-  ${o.discount ? `<div class="row" style="color:#1E8A5F"><span>خصم كوينزي</span><span>− ${m(o.discount)}</span></div>` : ''}
-  <div class="line"></div>
-  <div class="row tot"><span>الإجمالي</span><span>${m(o.total)}</span></div>
-  <div class="row"><span class="muted">الدفع</span><span>كاش</span></div>
-  <div class="line"></div>
-  <div class="row muted" style="font-size:11.5px"><span>${o.address || ''}</span></div>
-  </div></body></html>`);
+  *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  body{font-family:'Tajawal',system-ui,sans-serif;background:#F5F3EC;color:#15211C;margin:0;padding:16px 14px 34px}
+  .rc{max-width:430px;margin:0 auto;background:#fff;border-radius:22px;overflow:hidden;box-shadow:0 14px 40px rgba(24,40,32,.10)}
+  .hero{position:relative;height:132px;background:#14553C}
+  .hero img{width:100%;height:100%;object-fit:cover;display:block}
+  .hero:after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(10,20,16,.15),rgba(10,20,16,.82))}
+  .hero .txt{position:absolute;inset:auto 16px 12px 16px;color:#fff;z-index:2}
+  .hero h2{font-family:'Cairo',sans-serif;font-size:19px;margin:0 0 3px;font-weight:800}
+  .hero .meta{font-size:11.5px;opacity:.92}
+  .bar{display:flex;align-items:center;justify-content:space-between;padding:14px 18px 0}
+  .brand{display:flex;align-items:center;gap:9px}
+  .logo{width:34px;height:34px;border-radius:11px;background:#14553C;color:#fff;display:grid;place-items:center;font-family:'Cairo';font-weight:800;font-size:15px}
+  .bn{font-family:'Cairo';font-weight:800;font-size:15px;line-height:1.1}
+  .bs{font-size:10.5px;color:#8A948E}
+  .badge{background:#E4EFE8;color:#14553C;border-radius:9px;padding:4px 10px;font-size:11px;font-weight:700}
+  .badge.ok{background:#14553C;color:#fff}
+  .meta2{display:flex;justify-content:space-between;font-size:11.5px;color:#8A948E;padding:12px 18px 0}
+  .items{padding:6px 18px 0}
+  .it{display:flex;align-items:center;gap:11px;padding:11px 0;border-bottom:1px solid #F0EDE3}
+  .it:last-child{border-bottom:0}
+  .th{width:44px;height:44px;border-radius:12px;object-fit:cover;flex:none;background:#F0EDE3}
+  .nm{flex:1;font-size:13.5px;font-weight:500}
+  .nm i{font-style:normal;color:#8A948E;font-size:11.5px}
+  .pr{font-size:13.5px;font-weight:700;white-space:nowrap}
+  .totals{margin:6px 18px 0;padding:12px 0 4px;border-top:1.5px dashed #E3DED0}
+  .row{display:flex;justify-content:space-between;gap:10px;padding:5px 0;font-size:13px;color:#5A6660}
+  .row b{color:#15211C;font-weight:600}
+  .grand{display:flex;justify-content:space-between;align-items:center;margin:10px 18px 0;padding:13px 15px;border-radius:15px;background:#14553C;color:#fff}
+  .grand .l{font-size:13px;opacity:.9}
+  .grand .v{font-family:'Cairo';font-weight:800;font-size:21px}
+  .foot{padding:13px 18px 18px}
+  .addr{font-size:11.5px;color:#8A948E;line-height:1.7}
+  .addr b{color:#5A6660;font-weight:600}
+  .ty{text-align:center;font-size:12px;color:#14553C;font-weight:700;padding:4px 0 12px}
+  .btns{max-width:430px;margin:14px auto 0;display:flex;gap:9px}
+  .btn{flex:1;border:0;border-radius:14px;padding:14px;font-family:'Cairo';font-weight:700;font-size:13.5px;background:#14553C;color:#fff}
+  .btn.alt{background:#fff;color:#14553C;border:1px solid #DCD8CB}
+  @media print{body{background:#fff;padding:0}.rc{box-shadow:none;border-radius:0}.btns{display:none}}
+  </style></head><body>
+  <div class="rc">
+    <div class="hero">${shop && shop.img ? `<img src="${shop.img}" alt="">` : ''}
+      <div class="txt"><h2>${shop ? shop.name : ''}</h2>
+      <div class="meta">${shop ? `★ ${shop.rating} · ${n(shop.minutes)} دقيقة توصيل` : ''}</div></div>
+    </div>
+    <div class="bar"><div class="brand"><div class="logo">و</div><div><div class="bn">وصلي</div><div class="bs">قها، القليوبية</div></div></div>
+      <div class="badge${done ? ' ok' : ''}">${st}</div></div>
+    <div class="meta2"><span>فاتورة ${o.code}</span><span>${dt}</span></div>
+    <div class="items">
+      ${items.map((i) => `<div class="it">${i.img ? `<img class="th" src="${i.img}" alt="">` : '<div class="th"></div>'}
+        <div class="nm">${i.name}<br><i>الكمية ${n(i.qty)}</i></div><div class="pr">${m(i.price * i.qty)}</div></div>`).join('')}
+    </div>
+    <div class="totals">
+      <div class="row"><span>الأصناف</span><b>${m(o.subtotal)}</b></div>
+      <div class="row"><span>التوصيل</span><b>${m(o.delivery_fee)}</b></div>
+      <div class="row"><span>خدمة التطبيق</span><b>${m(o.service_fee ?? 2)}</b></div>
+      ${o.discount ? `<div class="row" style="color:#1E8A5F"><span>خصم كوينزي</span><b style="color:#1E8A5F">− ${m(o.discount)}</b></div>` : ''}
+    </div>
+    <div class="grand"><span class="l">الإجمالي · كاش</span><span class="v">${m(o.total)}</span></div>
+    <div class="foot">
+      ${o.notes ? `<div class="addr"><b>ملاحظات:</b> ${o.notes}</div>` : ''}
+      <div class="addr"><b>العنوان:</b> ${o.address || ''}</div>
+      <div class="ty">شكرًا لطلبك من وصلي 🌿</div>
+    </div>
+  </div>
+  <div class="btns"><button class="btn" onclick="window.print()">اطبع الفاتورة</button>
+  <button class="btn alt" onclick="navigator.share?navigator.share({title:'فاتورة ${o.code}',url:location.href}):navigator.clipboard.writeText(location.href)">شارك الفاتورة</button></div>
+  </body></html>`);
 });
 
 app.get('/admin', (req, res) => res.sendFile(path.join(__dirname, 'public', 'admin.html')));
