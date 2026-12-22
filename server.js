@@ -194,14 +194,24 @@ app.get('/api/shops/:id', (req, res) => {
 });
 
 // ----- orders -----
+const DEST = { lat: 30.2850, lng: 31.2050 };
+function haversine(a, b) {
+  const R = 6371, dLat = (b.lat - a.lat) * Math.PI / 180, dLng = (b.lng - a.lng) * Math.PI / 180;
+  const x = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * Math.PI / 180) * Math.cos(b.lat * Math.PI / 180) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(x));
+}
 function orderView(o, withItems = true) {
   const shop = db.prepare('SELECT name, img FROM shops WHERE id=?').get(o.shop_id);
   const courier = o.courier_id ? db.prepare('SELECT id, name, phone, lat, lng, loc_at FROM users WHERE id=?').get(o.courier_id) : null;
+  const live = courier && courier.lat && ['accepted', 'picked', 'on_way'].includes(o.status);
+  const km = live ? haversine({ lat: courier.lat, lng: courier.lng }, DEST) : null;
+  const eta = live ? Math.max(2, Math.round((km / 20) * 60)) : null;
   const items = withItems ? db.prepare('SELECT oi.name, oi.price, oi.qty, i.img FROM order_items oi LEFT JOIN items i ON i.id = oi.item_id WHERE oi.order_id=?').all(o.id) : [];
   const customer = db.prepare('SELECT name, phone FROM users WHERE id=?').get(o.user_id);
   return {
     ...o, shop_name: shop ? shop.name : '', shop_img: shop ? shop.img : '', items,
     courier: courier ? { id: courier.id, name: courier.name, phone: courier.phone, photo: '/img/courier' + (courier.id % 3) + '.jpg', rating: 4.8, trips: 128, lat: courier.lat, lng: courier.lng, loc_at: courier.loc_at } : null,
+    eta, eta_km: km ? Math.round(km * 10) / 10 : null, server_now: now(), dest: DEST,
     customer_name: customer ? customer.name : '',
   };
 }
@@ -543,7 +553,7 @@ app.get('/r/:code', (req, res) => {
   const shop = db.prepare('SELECT name, img, rating, minutes FROM shops WHERE id=?').get(o.shop_id);
   const dt = new Date(o.created_at).toLocaleString('ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo', dateStyle: 'full', timeStyle: 'short' });
   const n = (x) => String(x).replace(/\d/g, (d) => '0123456789'[d]);
-  const m = (x) => n(Math.round(Number(x) || 0)) + ' ج';
+  const m = (x) => { const v = Math.round((Number(x) || 0) * 10) / 10; return n(Number.isInteger(v) ? String(v) : v.toFixed(1)) + ' ج'; };
   const done = o.status === 'delivered';
   const st = { new: 'تم الإرسال', assigned: 'مع المندوب', accepted: 'المندوب قبل', on_way: 'في الطريق', delivered: 'تم التسليم' }[o.status] || 'جاري';
   res.send(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
