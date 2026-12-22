@@ -433,7 +433,7 @@ function viewOrder(id) {
     <button class="btn btn-ghost btn-sm" style="flex:1" data-act="reject" data-id="${o.id}">رفض</button></div></div>` : ''}
   ${o.status === 'new' ? `<div class="card" style="border-color:var(--ok)"><div class="row">
     <div><div style="font-weight:600">${icon('check', 16)} الأوردر وصل للمحل</div><div class="small muted" style="margin-top:4px">${esc(o.shop_name)} بيجهّز طلبك</div></div></div></div>` : ''}
-  ${!done ? `<div style="margin:0 18px 10px;position:relative"><div id="map"></div>
+  ${!done && o.tracking !== false ? `<div style="margin:0 18px 10px;position:relative"><div id="map"></div>
     <div id="eta-badge" style="position:absolute;top:12px;right:12px;background:var(--surface);border-radius:14px;padding:8px 12px;box-shadow:var(--shadow-sm);font-size:13px;font-weight:600">
       ${(o.eta || eta) ? `هيوصل بعد ${num(o.eta || eta)} دقيقة` : 'جاري التتبع'}</div></div>
     <div id="loc-fresh" class="small muted" style="margin:0 22px 12px">${freshText(o)}</div>` : ''}
@@ -776,12 +776,12 @@ async function handleAct(act, d, e) {
       return;
     }
     if (act === 'share-receipt') {
-      const url = location.origin + '/r/' + d.code;
+      const url = location.origin + '/r/' + (S.data['order:' + S.route.split('/')[2]]?.order?.public_token || '');
       if (navigator.share) { try { await navigator.share({ title: 'فاتورة ' + d.code, url }); } catch (e) {} }
       else { try { await navigator.clipboard.writeText(url); toast('اتنسخ لينك الفاتورة'); } catch (e) { toast(url); } }
       return;
     }
-    if (act === 'print-receipt') { window.open('/r/' + d.code, '_blank'); return; }
+    if (act === 'print-receipt') { window.open('/r/' + (S.data['order:' + S.route.split('/')[2]]?.order?.public_token || ''), '_blank'); return; }
     if (act === 'trip-again') return go('#/toktok');
     if (act === 'voice') return toast('الصوت هيشتغل بعد إذن المايك');
     if (act === 'save-profile') {
@@ -868,11 +868,11 @@ function drawMap(el, pts, zoom = 14) {
   setTimeout(() => MAP && MAP.invalidateSize(), 120);
 }
 function freshText(o) {
-  if (!o.courier || !o.courier.loc_at) return 'مستني إشارة المندوب…';
+  if (!o.courier || !o.courier.loc_at) return 'الموقع غير متاح دلوقتي';
   const age = Math.max(0, Math.round(((o.server_now || Date.now()) - o.courier.loc_at) / 1000));
   if (age <= 15) return 'موقع المندوب مباشر · آخر تحديث قبل ' + num(age) + ' ث';
   if (age <= 45) return 'آخر تحديث للموقع قبل ' + num(age) + ' ث';
-  return 'إشارة المندوب واقفة · آخر موقع معروف قبل ' + num(Math.max(1, Math.round(age / 60))) + ' دقيقة';
+  return 'الموقع غير متاح · آخر إشارة قبل ' + num(Math.max(1, Math.round(age / 60))) + ' دقيقة';
 }
 function updateFresh(o) { const el = $('#loc-fresh'); if (el) el.textContent = freshText(o); }
 function updateTrack(o) {
