@@ -29,6 +29,7 @@ body{
   min-height:100vh; -webkit-font-smoothing:antialiased;
 }
 #app{max-width:470px;margin:0 auto;min-height:100vh;padding:0 0 96px;position:relative}
+#app.has-cart{padding-bottom:176px}
 a{color:inherit;text-decoration:none}
 button{font-family:inherit}
 .hide{display:none!important}
@@ -109,7 +110,7 @@ button{font-family:inherit}
 .nav button.on .dot{opacity:1}
 
 /* cart bar */
-.cartbar{position:fixed;bottom:82px;left:18px;right:18px;max-width:434px;margin:0 auto;height:60px;border-radius:18px;background:var(--brand);color:var(--brand-ink);display:flex;align-items:center;justify-content:space-between;padding:0 16px;box-shadow:0 14px 30px rgba(0,0,0,.22);z-index:45;cursor:pointer}
+.cartbar{position:fixed;bottom:96px;left:18px;right:18px;max-width:434px;margin:0 auto;height:60px;border-radius:18px;background:var(--brand);color:var(--brand-ink);display:flex;align-items:center;justify-content:space-between;padding:0 16px;box-shadow:0 14px 30px rgba(0,0,0,.22);z-index:45;cursor:pointer}
 .cartbar .l{display:flex;align-items:center;gap:10px;font-size:13.5px}
 .cartbar .cnt{background:rgba(255,255,255,.2);border-radius:10px;padding:2px 9px;font-size:12px;font-weight:700}
 [data-theme="dark"] .cartbar .cnt{background:rgba(0,0,0,.18)}
