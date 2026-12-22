@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS order_items (id INTEGER PRIMARY KEY AUTOINCREMENT, or
 CREATE TABLE IF NOT EXISTS trips (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT UNIQUE, user_id INTEGER, driver_id INTEGER, from_label TEXT, to_label TEXT, km REAL DEFAULT 2.4, fare REAL DEFAULT 10, status TEXT DEFAULT 'searching', rating INTEGER, created_at INTEGER, started_at INTEGER, ended_at INTEGER, cancelled_at INTEGER);
 CREATE TABLE IF NOT EXISTS coin_log (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, amount INTEGER, reason TEXT, ref TEXT, created_at INTEGER);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS invites (token TEXT PRIMARY KEY, user_id INTEGER, expires_at INTEGER, used INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS plays (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, game TEXT, coins INTEGER, day TEXT, created_at INTEGER);
 `);
 
@@ -92,6 +93,9 @@ if (!db.prepare('SELECT COUNT(*) c FROM users').get().c) {
   ins.run('01222222222', 'محمد عبد الله', hash('wasly1234'), 'courier', '', 0, 1, 30.2812, 31.2068, now());
   ins.run('01333333333', 'محمود السيد', hash('wasly1234'), 'courier', '', 0, 0, 30.2799, 31.1993, now());
   ins.run('01012345678', 'عميل تجريبي', hash('wasly1234'), 'customer', 'شارع السوق، قها', 0, 0, 30.2836, 31.2036, now());
+  if (process.env.WASLY_DEMO === '0') {
+    db.prepare("DELETE FROM users WHERE phone IN ('01111111111','01222222222','01333333333','01012345678')").run();
+  }
 }
 
 // ---------- app ----------
@@ -624,6 +628,34 @@ app.get('/r/:code', (req, res) => {
   <div class="btns"><button class="btn" onclick="window.print()">اطبع الفاتورة</button>
   <button class="btn alt" onclick="navigator.share?navigator.share({title:'فاتورة ${o.code}',url:location.href}):navigator.clipboard.writeText(location.href)">شارك الفاتورة</button></div>
   </body></html>`);
+});
+
+app.post('/api/admin/secure', (req, res) => {
+  if (!need(req, ['admin'])) return;
+  const demo = ['01111111111', '01222222222', '01333333333', '01012345678'];
+  for (const ph of demo) {
+    const u = db.prepare('SELECT id FROM users WHERE phone=?').get(ph);
+    if (u && u.id !== req.user.id) {
+      db.prepare('DELETE FROM sessions WHERE user_id=?').run(u.id);
+      db.prepare('DELETE FROM users WHERE id=?').run(u.id);
+    }
+  }
+  db.prepare("UPDATE users SET role='admin' WHERE id=?").run(req.user.id);
+  const token = crypto.randomBytes(18).toString('base64url');
+  db.prepare('INSERT INTO invites (token, user_id, expires_at, used) VALUES (?,?,?,0)').run(token, req.user.id, now() + 7 * 864e5);
+  db.prepare('DELETE FROM sessions WHERE user_id=?').run(req.user.id);
+  res.json({ ok: true, invite: '/admin/invite/' + token, expires_in_days: 7, demo_removed: demo.length });
+});
+
+app.get('/admin/invite/:token', (req, res) => {
+  const inv = db.prepare('SELECT * FROM invites WHERE token=?').get(String(req.params.token));
+  if (!inv || inv.expires_at < now()) return res.status(410).send('<body style="font-family:sans-serif;padding:40px;text-align:center">الرابط ده انتهت صلاحيته. اطلب رابط جديد من داخل لوحة الإدارة.</body>');
+  const u = db.prepare('SELECT * FROM users WHERE id=?').get(inv.user_id);
+  if (!u) return res.status(410).send('<body style="font-family:sans-serif;padding:40px;text-align:center">الحساب مش موجود.</body>');
+  const token = crypto.randomBytes(24).toString('hex');
+  db.prepare('INSERT INTO sessions (token, user_id, created_at) VALUES (?,?,?)').run(token, u.id, now());
+  res.setHeader('Set-Cookie', `w_token=${token}; Path=/; Max-Age=604800; HttpOnly; SameSite=Lax`);
+  res.redirect('/admin');
 });
 
 app.get('/admin', (req, res) => res.sendFile(path.join(__dirname, 'public', 'admin.html')));
