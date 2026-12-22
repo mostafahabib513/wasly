@@ -1,5 +1,5 @@
 const $=(s,r=document)=>r.querySelector(s);
-const AR='٠١٢٣٤٥٦٧٨٩';const num=n=>String(n??'').replace(/\d/g,d=>AR[+d]);
+const AR='0123456789';const num=n=>String(n??'').replace(/\d/g,d=>AR[+d]);
 const money=n=>num(Math.round(Number(n)||0))+' ج';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const LABEL={awaiting_approval:'مستني موافقة العميل',new:'جديد',accepted:'بيتجهّز',picked:'مع المندوب',on_way:'في الطريق',delivered:'تم التسليم',cancelled:'ملغي'};
@@ -104,7 +104,7 @@ function formView(){
   </div></div>`;
 }
 async function saveFees(){
-  const toLatin=(v)=>String(v).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+  const toLatin=(v)=>String(v).replace(/[0-9]/g,d=>'0123456789'.indexOf(d));
   try{ S.fees=await api('/api/admin/settings',{method:'POST',body:{delivery:+toLatin($('#fee-d').value),service:+toLatin($('#fee-s').value)}});
     toast('اتحفظت الرسوم');render();}catch(e){toast(e.message);}
 }
