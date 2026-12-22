@@ -4,8 +4,25 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>لوحة الإدارة · وصلي</title>
 <link rel="stylesheet" href="/styles.css">
-<style>#app{max-width:760px;padding-bottom:40px}.tabbar{display:flex;gap:6px;margin:0 18px 14px;padding:5px;background:var(--surface-3);border-radius:16px}
-.tabbar button{flex:1;height:42px;border:0;border-radius:12px;background:transparent;color:var(--muted);font-weight:600;font-family:inherit;cursor:pointer}
-.tabbar button.on{background:var(--brand);color:var(--brand-ink)}</style>
+<style>
+#app{max-width:760px;padding-bottom:40px}
+.tabbar{display:flex;gap:6px;margin:0 18px 14px;padding:5px;background:var(--surface-3);border-radius:16px}
+.tabbar button{flex:1;height:44px;border:0;border-radius:12px;background:transparent;color:var(--muted);font-weight:600;font-family:inherit;cursor:pointer}
+.tabbar button.on{background:var(--brand);color:var(--brand-ink)}
+.statgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:0 18px 14px}
+.statgrid .stat{margin:0}
+.fees{display:flex;gap:8px;margin-top:8px;align-items:flex-end}
+.fees>div{flex:1;min-width:0}
+@media (max-width:560px){
+  #app{padding:0 0 26px}
+  .statgrid{grid-template-columns:repeat(2,1fr)}
+  .fees{flex-direction:column;align-items:stretch}
+  .fees .btn{width:100%;height:46px}
+  .card{padding:14px}
+  .tabbar button{font-size:13px}
+  .ord-actions{flex-direction:column;align-items:stretch!important}
+  .ord-actions .btn,.ord-actions select{width:100%;height:46px}
+}
+</style>
 </head>
 <body><div id="app"></div><script src="/admin.js"></script></body></html>
