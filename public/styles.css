@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@300;400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@500;600;700;800&family=Tajawal:wght@400;500;700&display=swap');
 
 :root{
   --bg:#F5F3EC; --bg-grad:radial-gradient(1200px 500px at 50% -10%, #FFFDF7 0%, #F5F3EC 60%);
@@ -24,7 +24,7 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;padding:0}
 body{
-  font-family:'IBM Plex Sans Arabic',system-ui,-apple-system,'Segoe UI',sans-serif;
+  font-family:'Tajawal',system-ui,-apple-system,'Segoe UI',sans-serif;
   background:var(--bg); background-image:var(--bg-grad); color:var(--text);
   min-height:100vh; -webkit-font-smoothing:antialiased;
 }
@@ -187,3 +187,40 @@ textarea.input{height:auto;padding:14px;min-height:84px;resize:vertical}
 .searchres{margin:0 18px 14px}
 .searchres .it{padding:10px 0;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;cursor:pointer}
 .note{font-size:11.5px;color:var(--muted);text-align:center;margin:10px 18px}
+
+/* ---- mockup identity: Cairo headings ---- */
+h1,h2,h3,h4,.addr,.nm,.sec-title h3,.btn,.seg button,.nav button span,.banner h4,.stat b,.tile span{font-family:'Cairo',system-ui,sans-serif;font-weight:700}
+.nm{font-weight:700}
+/* ---- images ---- */
+.shop .thumb{width:66px;height:66px;padding:0;overflow:hidden;border-radius:16px;background:var(--surface-3)}
+.shop .thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.cover{position:relative;height:158px;border-radius:22px;overflow:hidden;margin:0 18px 14px;background:var(--surface-3)}
+.cover img{width:100%;height:100%;object-fit:cover;display:block}
+.cover .ov{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.02) 30%,rgba(0,0,0,.72));display:flex;flex-direction:column;justify-content:flex-end;padding:14px;color:#fff}
+.cover .ov .n{font-family:'Cairo';font-weight:700;font-size:18px}
+.cover .ov .m{font-size:12px;opacity:.92;margin-top:3px;display:flex;gap:10px;flex-wrap:wrap}
+.itemrow{gap:12px}
+.itemrow img.it{width:62px;height:62px;border-radius:14px;object-fit:cover;flex-shrink:0;background:var(--surface-3)}
+.sheet-img{width:100%;height:170px;object-fit:cover;border-radius:18px;margin-bottom:12px;display:block;background:var(--surface-3)}
+.cartline{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.cartline img{width:48px;height:48px;border-radius:12px;object-fit:cover;background:var(--surface-3)}
+.cartline .b{flex:1;min-width:0}
+.cartline .b .n{font-size:13.5px;font-weight:600}
+.cartline .b .p{font-size:11.5px;color:var(--muted);margin-top:2px}
+.courier-photo{width:52px;height:52px;border-radius:50%;object-fit:cover;background:var(--surface-3)}
+.gamecard{display:flex;align-items:center;gap:14px;margin:0 18px 12px;padding:16px;border-radius:22px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow);cursor:pointer}
+.gamecard .ic{width:58px;height:58px;border-radius:18px;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;flex-shrink:0}
+.gamecard .nm{font-family:'Cairo';font-weight:700;font-size:16px}
+.gamecard .ds{font-size:12.5px;color:var(--muted);margin-top:4px}
+.gamecard .play{background:var(--brand);color:var(--brand-ink);border:0;border-radius:12px;padding:9px 16px;font-family:'Cairo';font-weight:700;font-size:13px;cursor:pointer}
+.nav{grid-template-columns:repeat(6,1fr)}
+.nav button span{font-size:9.5px}
+/* image side: left (like mockup) */
+.shop .thumb{order:9}
+.shop .body{order:1}
+.itemrow img.it{order:2}
+.itemrow>div:not(.plus){order:1}
+.itemrow .plus{order:3}
+.cartline img{order:9}
+.cartline .b{order:1}
+.cartline>b,.cartline .menu-btn{order:2}
