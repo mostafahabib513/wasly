@@ -91,20 +91,10 @@ if (!db.prepare('SELECT COUNT(*) c FROM users').get().c) {
   ins.run('01012345678', 'عميل تجريبي', hash('wasly1234'), 'customer', 'شارع السوق، قها', 0, 0, 30.2836, 31.2036, now());
 }
 
-// demo couriers drift so the live map looks alive
-setInterval(() => {
-  const cs = db.prepare("SELECT id, lat, lng FROM users WHERE role='courier' AND online=1").all();
-  for (const c of cs) {
-    const lat = (c.lat || 30.2836) + (Math.random() - 0.5) * 0.0009;
-    const lng = (c.lng || 31.2036) + (Math.random() - 0.5) * 0.0009;
-    db.prepare('UPDATE users SET lat=?, lng=?, loc_at=? WHERE id=?').run(lat, lng, now(), c.id);
-  }
-}, 4000);
-
 // ---------- app ----------
 const app = express();
 app.use(express.json({ limit: '1mb' }));
-app.use(express.static(path.join(__dirname, 'public'), { maxAge: '1h' }));
+app.use(express.static(path.join(__dirname, 'public'), { maxAge: 0, etag: true }));
 
 const COIN = { order: 50, toktok: 30, game: 5 };
 const DISCOUNT_CAP = 15;
