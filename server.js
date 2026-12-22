@@ -87,7 +87,7 @@ if (!db.prepare('SELECT COUNT(*) c FROM users').get().c) {
   ins.run('01111111111', 'أحمد صابر', hash('wasly1234'), 'courier', '', 0, 1, 30.2851, 31.2011, now());
   ins.run('01222222222', 'محمد عبد الله', hash('wasly1234'), 'courier', '', 0, 1, 30.2812, 31.2068, now());
   ins.run('01333333333', 'محمود السيد', hash('wasly1234'), 'courier', '', 0, 0, 30.2799, 31.1993, now());
-  ins.run('01012345678', 'عميل تجريبي', hash('wasly1234'), 'customer', 'شارع السوق، قها', 120, 0, 30.2836, 31.2036, now());
+  ins.run('01012345678', 'عميل تجريبي', hash('wasly1234'), 'customer', 'شارع السوق، قها', 0, 0, 30.2836, 31.2036, now());
 }
 
 // demo couriers drift so the live map looks alive
