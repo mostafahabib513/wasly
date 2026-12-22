@@ -35,8 +35,8 @@ function orderCard(o){
       <div class="tag">${LABEL[o.status]||o.status}</div></div>
     <div class="small" style="margin:10px 0">${o.items.map(i=>esc(i.name)+' ('+num(i.qty)+')').join(' · ')}</div>
     <div class="row small"><span class="muted">الإجمالي</span><b>${money(o.total)}</b></div>
-    <div class="row" style="margin-top:10px;gap:8px">
-      ${!o.courier_id?`<select class="input" style="height:42px;flex:1" data-assign="${o.id}">
+    <div class="row ord-actions" style="margin-top:10px;gap:8px">
+      ${!o.courier_id?`<select class="input" style="height:44px;flex:1" data-assign="${o.id}">
         <option value="">اختار مندوب</option>${couriers.filter(c=>c.online).map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')}
       </select><button class="btn btn-primary btn-sm" data-do="assign" data-id="${o.id}">عيّن</button>`
       :`<span class="pill">${esc(o.courier?.name||'مندوب')} · ${o.courier?.lat?num(o.courier.lat.toFixed(3))+' , '+num(o.courier.lng.toFixed(3)):'—'}</span>`}
@@ -48,7 +48,7 @@ function render(){
   $('#app').innerHTML=`
   <div class="topbar"><div class="who"><div class="addr" style="font-size:19px">لوحة الإدارة</div><div class="hello">${esc(S.me.name)} · ${esc(S.me.phone)}</div></div>
     <button class="icon-btn" data-do="new-order" title="طلب بالنيابة">+</button></div>
-  <div style="display:flex;gap:8px;margin:0 18px 14px">
+  <div class="statgrid">
     ${statCard(d.stats.new,'طلبات جديدة')}${statCard(d.stats.active,'شغالة')}${statCard(d.stats.online,'مناديب أونلاين')}${statCard(Math.round(d.stats.salesToday),'مبيعات اليوم')}
   </div>
   <div class="tabbar">
@@ -57,10 +57,10 @@ function render(){
     <button class="${S.tab==='all'?'on':''}" data-tab="all">الكل</button>
   </div>
   <div class="card"><h4>رسوم التوصيل وخدمة التطبيق</h4>
-    <div class="row" style="gap:8px;margin-top:8px">
-      <div style="flex:1"><div class="tiny muted" style="margin-bottom:4px">التوصيل (ج)</div><input class="input" id="fee-d" value="${num(S.fees.delivery)}" inputmode="numeric"></div>
-      <div style="flex:1"><div class="tiny muted" style="margin-bottom:4px">خدمة التطبيق (ج)</div><input class="input" id="fee-s" value="${num(S.fees.service)}" inputmode="numeric"></div>
-      <button class="btn btn-primary btn-sm" data-do="save-fees" style="align-self:flex-end">حفظ</button>
+    <div class="fees">
+      <div><div class="tiny muted" style="margin-bottom:4px">التوصيل (ج)</div><input class="input" id="fee-d" value="${num(S.fees.delivery)}" inputmode="decimal"></div>
+      <div><div class="tiny muted" style="margin-bottom:4px">خدمة التطبيق (ج)</div><input class="input" id="fee-s" value="${num(S.fees.service)}" inputmode="decimal"></div>
+      <button class="btn btn-primary btn-sm" data-do="save-fees">حفظ</button>
     </div>
   </div>
   <div class="card"><h4>المناديب</h4>
@@ -104,7 +104,7 @@ function formView(){
   </div></div>`;
 }
 async function saveFees(){
-  const toLatin=(v)=>String(v).replace(/[0-9]/g,d=>'0123456789'.indexOf(d));
+  const toLatin=(v)=>String(v).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));
   try{ S.fees=await api('/api/admin/settings',{method:'POST',body:{delivery:+toLatin($('#fee-d').value),service:+toLatin($('#fee-s').value)}});
     toast('اتحفظت الرسوم');render();}catch(e){toast(e.message);}
 }
