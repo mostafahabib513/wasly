@@ -103,7 +103,9 @@ function render() {
   else if (r === '#/account') html = viewAccount();
   else html = viewHome();
   const hideBar = r === '#/cart' || r.startsWith('#/order/') || r.startsWith('#/toktok/');
-  $('#app').innerHTML = html + (S.me ? nav(r) : '') + (S.me && !hideBar ? cartBar() : '');
+  const appEl = $('#app');
+  appEl.innerHTML = html + (S.me ? nav(r) : '') + (S.me && !hideBar ? cartBar() : '');
+  appEl.classList.toggle('has-cart', !!(S.me && !hideBar));
   afterRender(r);
 }
 document.addEventListener('click', (e) => {
@@ -582,10 +584,10 @@ function viewGames() {
   <div class="card" style="background:linear-gradient(140deg,var(--accent-soft),var(--surface));margin:0 18px 14px">
     <div class="row" style="align-items:flex-start">
       <div><div class="small muted">كوينزك</div>
-        <div style="font-size:34px;font-weight:700;margin-top:2px;line-height:1.1;white-space:nowrap">${num(coins)}<span style="font-size:13px;font-weight:500;color:var(--muted);margin-right:5px">كوينز</span></div></div>
+        <div style="font-size:26px;font-weight:700;margin-top:2px;line-height:1.2;white-space:nowrap">${num(coins)} كوينز</div></div>
       <div style="width:54px;height:54px;border-radius:18px;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;flex:none">${icon('coins', 26)}</div>
     </div>
-    <div class="small muted" style="margin-top:8px">بتتخصم تلقائي على طلبك الجاي — أقصى ${money(today ? today.cap : 15)} أو 10٪.</div>
+    <div class="small muted" style="margin-top:8px">بتتخصم تلقائي على طلبك الجاي — أقصى ${money(today ? today.cap : 15)} أو <span dir="ltr">10%</span>.</div>
     <button class="pill" style="margin-top:10px" data-go="#/coins">اعرف أكتر</button>
   </div>
 
@@ -605,9 +607,9 @@ function viewGames() {
   <div class="card"><div class="row" style="margin-bottom:6px"><h4 style="margin:0">متصدري الأسبوع</h4>
     <button class="pill" data-go="#/leaderboard">${icon('trophy', 15)} الكل</button></div>
     ${top.length ? top.map((r, i) => `<div class="row" style="padding:8px 0;border-bottom:1px solid var(--line)">
-      <div style="display:flex;align-items:center;gap:10px"><div class="avatar" style="width:30px;height:30px;font-size:12px;background:${i === 0 ? 'var(--accent)' : 'var(--surface-3)'};color:${i === 0 ? 'var(--accent-ink)' : 'var(--text)'}">${num(i + 1)}</div>
-      <span style="font-weight:${S.me && r.id === S.me.id ? 700 : 500}">${esc(r.name)}${S.me && r.id === S.me.id ? ' (إنت)' : ''}</span></div>
-      <b>${num(r.pts)}</b></div>`).join('') : '<div class="small muted">لسه محدش كسب — كن أول واحد</div>'}
+      <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1"><div class="avatar" style="width:30px;height:30px;font-size:12px;flex:none;background:${i === 0 ? 'var(--accent)' : 'var(--surface-3)'};color:${i === 0 ? 'var(--accent-ink)' : 'var(--text)'}">${num(i + 1)}</div>
+      <span style="white-space:nowrap;font-weight:${S.me && r.id === S.me.id ? 700 : 500}">${esc(r.name)}${S.me && r.id === S.me.id ? ' (إنت)' : ''}</span></div>
+      <b style="flex:none">${num(r.pts)}</b></div>`).join('') : '<div class="small muted">لسه محدش كسب — كن أول واحد</div>'}
     ${board ? `<div class="small muted" style="margin-top:10px">مكانك #${num(board.rank)} · نقاطك ${num(board.mine)}${board.gap ? ` · فاضلك ${num(board.gap)} نقطة تسبق اللي قبلك` : ''}</div>` : ''}
   </div>
   <div class="card"><h4 style="margin:0 0 4px">تكسب كوينز من إيه؟</h4>
