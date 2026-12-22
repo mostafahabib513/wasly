@@ -205,7 +205,7 @@ function orderView(o, withItems = true) {
   const courier = o.courier_id ? db.prepare('SELECT id, name, phone, lat, lng, loc_at FROM users WHERE id=?').get(o.courier_id) : null;
   const live = courier && courier.lat && ['accepted', 'picked', 'on_way'].includes(o.status);
   const km = live ? haversine({ lat: courier.lat, lng: courier.lng }, DEST) : null;
-  const eta = live ? Math.max(2, Math.round((km / 20) * 60)) : null;
+  const eta = live ? Math.max(1, Math.ceil((km / 20) * 60)) : null;
   const items = withItems ? db.prepare('SELECT oi.name, oi.price, oi.qty, i.img FROM order_items oi LEFT JOIN items i ON i.id = oi.item_id WHERE oi.order_id=?').all(o.id) : [];
   const customer = db.prepare('SELECT name, phone FROM users WHERE id=?').get(o.user_id);
   return {
