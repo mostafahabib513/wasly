@@ -321,12 +321,14 @@ app.get('/api/coins', (req, res) => {
 });
 app.get('/api/leaderboard', (req, res) => {
   if (!need(req, res)) return;
-  const rows = db.prepare(`SELECT u.id, u.name, COALESCE(SUM(c.amount),0) pts FROM users u LEFT JOIN coin_log c ON c.user_id=u.id AND c.amount>0
-    WHERE u.role='customer' GROUP BY u.id ORDER BY pts DESC LIMIT 20`).all();
+  const monthStart = new Date(); monthStart.setDate(1); monthStart.setHours(0, 0, 0, 0);
+  const ms = monthStart.getTime();
+  const rows = db.prepare(`SELECT u.id, u.name, COALESCE(SUM(c.amount),0) pts FROM users u LEFT JOIN coin_log c ON c.user_id=u.id AND c.amount>0 AND c.created_at>=?
+    WHERE u.role='customer' GROUP BY u.id ORDER BY pts DESC LIMIT 20`).all(ms);
   const idx = rows.findIndex(r => r.id === req.user.id);
   const mine = rows[idx] || { pts: 0 };
   const above = idx > 0 ? rows[idx - 1] : null;
-  res.json({ rows, rank: idx + 1, mine: mine.pts, gap: above ? above.pts - mine.pts : 0 });
+  res.json({ rows, rank: idx + 1, mine: mine.pts, gap: above ? above.pts - mine.pts : 0, month_start: ms, players: rows.length });
 });
 
 // ----- toktok -----
