@@ -2,7 +2,7 @@
 const $ = (s, r = document) => r.querySelector(s);
 const AR = '0123456789';
 const num = (n) => String(n ?? '').replace(/\d/g, (d) => AR[+d]);
-const money = (n) => num(Math.round(Number(n) || 0)) + ' ج';
+const money = (n) => { const v = Math.round((Number(n) || 0) * 10) / 10; return num(Number.isInteger(v) ? String(v) : v.toFixed(1)) + ' ج'; };
 const icon = (name, size = 22) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-${name}"/></svg>`;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const timeAgo = (ts) => {
@@ -433,9 +433,10 @@ function viewOrder(id) {
     <button class="btn btn-ghost btn-sm" style="flex:1" data-act="reject" data-id="${o.id}">رفض</button></div></div>` : ''}
   ${o.status === 'new' ? `<div class="card" style="border-color:var(--ok)"><div class="row">
     <div><div style="font-weight:600">${icon('check', 16)} الأوردر وصل للمحل</div><div class="small muted" style="margin-top:4px">${esc(o.shop_name)} بيجهّز طلبك</div></div></div></div>` : ''}
-  ${!done ? `<div style="margin:0 18px 14px;position:relative"><div id="map"></div>
-    <div style="position:absolute;top:12px;right:12px;background:var(--surface);border-radius:14px;padding:8px 12px;box-shadow:var(--shadow-sm);font-size:13px;font-weight:600">
-      ${eta ? `هيوصل بعد ${num(eta)} دقيقة` : 'جاري التتبع'}</div></div>` : ''}
+  ${!done ? `<div style="margin:0 18px 10px;position:relative"><div id="map"></div>
+    <div id="eta-badge" style="position:absolute;top:12px;right:12px;background:var(--surface);border-radius:14px;padding:8px 12px;box-shadow:var(--shadow-sm);font-size:13px;font-weight:600">
+      ${(o.eta || eta) ? `هيوصل بعد ${num(o.eta || eta)} دقيقة` : 'جاري التتبع'}</div></div>
+    <div id="loc-fresh" class="small muted" style="margin:0 22px 12px">${freshText(o)}</div>` : ''}
   ${o.courier ? `<div class="card">
     <div class="row"><div style="display:flex;align-items:center;gap:12px">
       <img class="courier-photo" src="${o.courier.photo || ''}" alt="${esc(o.courier.name)}">
@@ -538,9 +539,9 @@ function viewCoins() {
     <div class="small muted" style="margin-top:8px">الكوينز مكافآت بتجمعها من الطلبات والمشاوير والألعاب — رصيدك بيكبر ومكانك في المتصدرين بيطلع.</div>
   </div>
   <div class="card"><h4>بتكسب كام؟</h4>
-    <div class="row small" style="padding:7px 0"><span>${icon('bag', 16)} طلب توصيل</span><b>+ ${num(d.rates.order)}</b></div>
-    <div class="row small" style="padding:7px 0"><span>${icon('tuktuk', 16)} مشوار توكتوك</span><b>+ ${num(d.rates.toktok)}</b></div>
-    <div class="row small" style="padding:7px 0"><span>${icon('game', 16)} اللعبة اليومية</span><b>+ ${num(d.rates.game)}</b></div>
+    <div class="row small" style="padding:7px 0"><span>${icon('bag', 16)} طلب توصيل</span><b><span dir="ltr">+${num(d.rates.order)}</span></b></div>
+    <div class="row small" style="padding:7px 0"><span>${icon('tuktuk', 16)} مشوار توكتوك</span><b><span dir="ltr">+${num(d.rates.toktok)}</span></b></div>
+    <div class="row small" style="padding:7px 0"><span>${icon('game', 16)} اللعبة اليومية</span><b><span dir="ltr">+${num(d.rates.game)}</span></b></div>
   </div>
   <div class="card">
     <div class="row" style="margin-bottom:10px"><h4 style="margin:0">السجل</h4><button class="pill" data-go="#/games">${icon('game', 15)} العب واكسب</button></div>
@@ -815,7 +816,11 @@ async function ensureData(r) {
     const next = await api('/api/orders/' + id);
     S.data['order:' + id] = next;
     const cur = next.order;
-    if (prev && prev.status === cur.status && prev.courier_id === cur.courier_id) return;
+    if (prev && prev.status === cur.status && prev.courier_id === cur.courier_id) {
+      const moved = cur.courier && prev.courier && (prev.courier.lat !== cur.courier.lat || prev.courier.lng !== cur.courier.lng);
+      if (moved) updateTrack(cur); else updateFresh(cur);
+      return;
+    }
     if (prev && prev.status !== cur.status && ['accepted', 'picked', 'on_way', 'delivered'].includes(cur.status)) {
       const t = { accepted: 'المحل بدأ يجهّز طلبك', picked: 'المندوب استلم طلبك', on_way: 'المندوب في الطريق إليك', delivered: 'طلبك وصل' }[cur.status];
       notify('وصلي · ' + cur.shop_name, t); toast(t, 3000);
@@ -840,17 +845,42 @@ async function ensureData(r) {
     return;
   }
 }
+let MK = {}, LAYER = null;
 function drawMap(el, pts, zoom = 14) {
   if (!window.L || !el) return;
-  if (MAP) { MAP.remove(); MAP = null; }
-  MAP = L.map(el, { zoomControl: false, attributionControl: false }).setView([30.2836, 31.2036], zoom);
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(MAP);
-  if (pts.length > 1) L.polyline(pts.map((p) => [p.lat, p.lng]), { color: '#14553C', weight: 4, opacity: 0.7, dashArray: '6 8' }).addTo(MAP);
+  if (MAP && (!document.body.contains(MAP.getContainer()) || MAP.getContainer() !== el)) { MAP.remove(); MAP = null; }
+  if (!MAP) {
+    MAP = L.map(el, { zoomControl: false, attributionControl: false }).setView([30.2836, 31.2036], zoom);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(MAP);
+    LAYER = L.layerGroup().addTo(MAP);
+    MAP._fitted = false;
+  }
+  LAYER.clearLayers(); MK = {};
+  if (pts.length > 1) L.polyline(pts.map((p) => [p.lat, p.lng]), { color: '#14553C', weight: 4, opacity: 0.7, dashArray: '6 8' }).addTo(LAYER);
   pts.forEach((p) => {
-    const mk = L.circleMarker([p.lat, p.lng], { radius: p.r || 9, color: p.color || '#14553C', weight: 3, fillColor: p.color || '#14553C', fillOpacity: 0.95 }).addTo(MAP);
+    const mk = L.circleMarker([p.lat, p.lng], { radius: p.r || 9, color: p.color || '#14553C', weight: 3, fillColor: p.color || '#14553C', fillOpacity: 0.95 }).addTo(LAYER);
     if (p.label) mk.bindTooltip(p.label, { direction: 'top' });
+    if (p.key) MK[p.key] = mk;
   });
+  if (pts.length > 1 && !MAP._fitted) {
+    try { MAP.fitBounds(L.latLngBounds(pts.map((p) => [p.lat, p.lng])).pad(0.35)); MAP._fitted = true; } catch (e) {}
+  }
   setTimeout(() => MAP && MAP.invalidateSize(), 120);
+}
+function freshText(o) {
+  if (!o.courier || !o.courier.loc_at) return 'مستني إشارة المندوب…';
+  const age = Math.max(0, Math.round(((o.server_now || Date.now()) - o.courier.loc_at) / 1000));
+  if (age <= 15) return 'موقع المندوب مباشر · آخر تحديث قبل ' + num(age) + ' ث';
+  if (age <= 45) return 'آخر تحديث للموقع قبل ' + num(age) + ' ث';
+  return 'إشارة المندوب واقفة · آخر موقع معروف قبل ' + num(Math.max(1, Math.round(age / 60))) + ' دقيقة';
+}
+function updateFresh(o) { const el = $('#loc-fresh'); if (el) el.textContent = freshText(o); }
+function updateTrack(o) {
+  if (!MAP || !document.body.contains(MAP.getContainer()) || !MK.courier || !o.courier || !o.courier.lat) { render(); return; }
+  MK.courier.setLatLng([o.courier.lat, o.courier.lng]);
+  const b = $('#eta-badge');
+  if (b && o.eta) b.textContent = 'هيوصل بعد ' + num(o.eta) + ' دقيقة';
+  updateFresh(o);
 }
 function afterRender(r) {
   clearInterval(POLL);
@@ -869,11 +899,11 @@ function afterRender(r) {
     const o = S.data['order:' + r.split('/')[2]]?.order;
     if (o && !['delivered', 'cancelled'].includes(o.status)) {
       const pts = [{ lat: 30.2836, lng: 31.2036, color: '#E1A23C', label: o.shop_name }];
-      if (o.courier?.lat) pts.push({ lat: o.courier.lat, lng: o.courier.lng, color: '#14553C', label: o.courier.name });
-      pts.push({ lat: 30.2850, lng: 31.2050, color: '#14553C', r: 7, label: 'عنوانك' });
+      if (o.courier?.lat) pts.push({ lat: o.courier.lat, lng: o.courier.lng, color: '#14553C', key: 'courier', label: o.courier.name });
+      pts.push({ lat: (o.dest?.lat || 30.2850), lng: (o.dest?.lng || 31.2050), color: '#14553C', r: 7, label: 'عنوانك' });
       drawMap($('#map'), pts);
     }
-    POLL = setInterval(() => { if (S.route.startsWith('#/order/')) ensureData(S.route); }, 6000);
+    POLL = setInterval(() => { if (S.route.startsWith('#/order/')) ensureData(S.route); }, 3000);
   }
   if (r === '#/toktok') drawMap($('#map'), [{ lat: 30.2836, lng: 31.2036, color: '#14553C', r: 11, label: 'إنت' }], 15);
   if (r.startsWith('#/toktok/')) {
