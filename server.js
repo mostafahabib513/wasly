@@ -55,19 +55,35 @@ const SEED = [
 ];
 
 const MENUS = {
-  breakfast: [['فول مدمس', 15, 'foul'], ['طعمية 3 حبات', 10, 'falafel'], ['بسطرمة', 25, 'pastirma'], ['سجق', 30, 'sausage'], ['بيض مقلي', 15, 'eggs'], ['شكشوكة', 20, 'shakshuka'], ['بطاطس محمرة', 20, 'fries'], ['شاي', 5, 'tea']],
-  market: [['أرز 1 كيلو', 32, 'rice'], ['سكر 1 كيلو', 38, 'sugar'], ['زيت 1 لتر', 75, 'oil'], ['لبن 1 لتر', 35, 'milk'], ['مكرونة 500 جم', 18, 'pasta'], ['مياه 1.5 لتر', 7, 'water'], ['بيض 15 حبة', 95, 'eggcarton'], ['جبنة رومي 250 جم', 90, 'cheese']],
-  frozen: [['كفتة مجمدة 500 جم', 120, 'kofta'], ['بسلة مجمدة 400 جم', 35, 'peas'], ['بطاطس شيبسي مجمدة', 45, 'frozenfries'], ['ورق عنب مجمد', 60, 'vineleaves']],
-  butcher: [['لحمة بقري 1 كيلو', 380, 'beef'], ['كفتة 1 كيلو', 320, 'mince'], ['فراخ بلدي 1 كيلو', 160, 'chicken'], ['سجق 500 جم', 140, 'sausage'], ['ريش ضاني 1 كيلو', 450, 'lambshops']],
-  fateer: [['فطيرة مشلتت', 25, 'flatbread'], ['فطيرة جبنة', 30, 'cheesepie'], ['فطيرة لحمة', 40, 'meatpie'], ['فطيرة سجق', 35, 'sausage']],
-  grill: [['ربع فرخة مشوي', 90, 'roastchicken'], ['كفتة مشوية 100 جم', 45, 'grillkofta'], ['ريش مشوية', 150, 'lambshops'], ['حمام مشوي', 120, 'pigeon']],
-  sweets: [['بسبوسة 1 كيلو', 110, 'basbousa'], ['كنافة 1 كيلو', 140, 'kunafa'], ['بقلاوة 1 كيلو', 220, 'baklava'], ['بتي فور 1 كيلو', 180, 'cookies']],
-  snacks: [['لب سوري 100 جم', 25, 'seeds'], ['سوداني مملح 100 جم', 20, 'peanuts'], ['فصفص 100 جم', 15, 'sunflower'], ['مكسرات مشكلة 250 جم', 90, 'nuts']],
-  home: [['طقم كوبايات 6', 120, 'glasses'], ['مقلاة 24 سم', 180, 'pan'], ['طبق تقديم', 90, 'plate']],
-  furniture: [['طقم ملايات', 200, 'sheets'], ['مرتبة قطن', 350, 'mattress'], ['بطانية صوف', 400, 'blanket']],
+  breakfast: [['فول مدمس', 15, 'foul'], ['فول بالزيت الحار', 18, 'foul'], ['طعمية 3 حبات', 10, 'falafel'], ['ساندوتش طعمية', 12, 'falafel'], ['بسطرمة', 25, 'pastirma'], ['سجق', 30, 'sausage'], ['بيض مقلي', 15, 'eggs'], ['بيض بالبسطرمة', 30, 'eggs'], ['شكشوكة', 20, 'shakshuka'], ['بطاطس محمرة', 20, 'fries'], ['جبنة بيضاء', 20, 'cheese'], ['جبنة رومي', 30, 'cheese'], ['سلطة خضراء', 15, 'salad'], ['سلطة طحينة', 10, 'tahini'], ['عيش بلدي', 3, 'bread'], ['شاي', 5, 'tea'], ['شاي بلبن', 8, 'tea'], ['قهوة تركي', 10, 'coffee'], ['نسكافيه', 12, 'coffee'], ['عصير مانجا', 15, 'juice'], ['مياه', 5, 'water'], ['بيبسي', 10, 'soda'], ['حلاوة طحينية', 15, 'halva'], ['عسل', 25, 'honey']],
+  market: [['أرز 1 كيلو', 32, 'rice'], ['أرز 5 كيلو', 155, 'rice'], ['سكر 1 كيلو', 38, 'sugar'], ['زيت 1 لتر', 75, 'oil'], ['زيت 2.5 لتر', 180, 'oil'], ['لبن 1 لتر', 35, 'milk'], ['لبن بودرة 400 جم', 95, 'milk'], ['مكرونة 500 جم', 18, 'pasta'], ['مكرونة 1 كيلو', 30, 'pasta'], ['مياه 1.5 لتر', 7, 'water'], ['مياه 6×1.5', 30, 'water'], ['بيض 15 حبة', 95, 'eggcarton'], ['بيض 30 حبة', 185, 'eggcarton'], ['جبنة رومي 250 جم', 90, 'cheese'], ['جبنة بيضاء 500 جم', 60, 'cheese'], ['جبنة شيدر 200 جم', 75, 'cheese'], ['زبدة 250 جم', 85, 'butter'], ['سمنة 500 جم', 120, 'ghee'], ['دقيق 1 كيلو', 22, 'flour'], ['شاي 250 جم', 65, 'tea'], ['قهوة 200 جم', 90, 'coffee'], ['صابون 3 قطع', 45, 'soap'], ['مسحوق غسيل 3 كيلو', 180, 'detergent'], ['مناديل 5 علب', 60, 'tissues'], ['طماطم 1 كيلو', 15, 'tomato'], ['بطاطس 1 كيلو', 18, 'potato'], ['بصل 1 كيلو', 12, 'onion'], ['خيار 1 كيلو', 15, 'cucumber'], ['ليمون 1 كيلو', 25, 'lemon'], ['تفاح 1 كيلو', 45, 'apple'], ['موز 1 كيلو', 30, 'banana'], ['برتقال 1 كيلو', 20, 'orange']],
+  frozen: [['كفتة مجمدة 500 جم', 120, 'kofta'], ['بسلة مجمدة 400 جم', 35, 'peas'], ['بطاطس شيبسي مجمدة', 45, 'frozenfries'], ['ورق عنب مجمد', 60, 'vineleaves'], ['ملوخية مجمدة', 40, 'molokhia'], ['بامية مجمدة', 45, 'okra'], ['فراولة مجمدة', 70, 'strawberry'], ['سمك فيليه مجمد 1 كيلو', 190, 'fish'], ['جمبري مجمد 500 جم', 220, 'shrimp'], ['رقاق مجمد', 35, 'flatbread'], ['جلاش مجمد', 40, 'kunafa'], ['ايس كريم 1 لتر', 85, 'icecream']],
+  butcher: [['لحمة بقري 1 كيلو', 380, 'beef'], ['لحمة كندوز 1 كيلو', 350, 'beef'], ['كفتة 1 كيلو', 320, 'mince'], ['فراخ بلدي 1 كيلو', 160, 'chicken'], ['فراخ بيضاء 1 كيلو', 120, 'chicken'], ['سجق 500 جم', 140, 'sausage'], ['ريش ضاني 1 كيلو', 450, 'lambshops'], ['كبدة 1 كيلو', 220, 'liver'], ['مفروم 1 كيلو', 300, 'mince'], ['حمام زوج', 90, 'pigeon'], ['بط 1 كيلو', 180, 'duck'], ['تنظيف وتقطيع', 10, 'knife']],
+  fateer: [['فطيرة مشلتت', 25, 'flatbread'], ['فطيرة جبنة', 30, 'cheesepie'], ['فطيرة لحمة', 40, 'meatpie'], ['فطيرة سجق', 35, 'sausage'], ['فطيرة بسطرمة', 45, 'pastirma'], ['مشلتت بالعسل', 35, 'honey'], ['فطيرة سبانخ', 30, 'spinach'], ['فطيرة كفتة', 45, 'kofta'], ['رقاق باللحمة', 60, 'meatpie'], ['جلاش باللبن', 50, 'kunafa']],
+  grill: [['ربع فرخة مشوي', 90, 'roastchicken'], ['نصف فرخة مشوي', 160, 'roastchicken'], ['فرخة كاملة مشوية', 300, 'roastchicken'], ['كفتة مشوية 100 جم', 45, 'grillkofta'], ['ريش مشوية', 150, 'lambshops'], ['حمام مشوي', 120, 'pigeon'], ['سجق مشوي', 60, 'sausage'], ['طرب مشوي', 80, 'kofta'], ['كبدة مشوية', 70, 'liver'], ['عيش بلدي', 3, 'bread'], ['سلطة خضراء', 15, 'salad'], ['طحينة', 10, 'tahini']],
+  sweets: [['بسبوسة 1 كيلو', 110, 'basbousa'], ['كنافة 1 كيلو', 140, 'kunafa'], ['كنافة بالقشطة 1 كيلو', 180, 'kunafa'], ['بقلاوة 1 كيلو', 220, 'baklava'], ['بتي فور 1 كيلو', 180, 'cookies'], ['حلاوة جبن 1 كيلو', 130, 'halva'], ['رز بلبن', 15, 'ricepudding'], ['ام علي', 35, 'ommali'], ['قطايف 1 كيلو', 120, 'qatayef'], ['دوناتس', 25, 'donuts']],
+  snacks: [['لب سوري 100 جم', 25, 'seeds'], ['سوداني مملح 100 جم', 20, 'peanuts'], ['فصفص 100 جم', 15, 'sunflower'], ['مكسرات مشكلة 250 جم', 90, 'nuts'], ['كاجو 100 جم', 120, 'cashew'], ['بندق 100 جم', 110, 'hazelnut'], ['فشار 100 جم', 10, 'popcorn'], ['شيبسي', 20, 'chips'], ['بسكويت', 15, 'biscuit'], ['شوكولاتة', 25, 'chocolate']],
+  home: [['طقم كوبايات 6', 120, 'glasses'], ['مقلاة 24 سم', 180, 'pan'], ['طقم أطباق 12', 250, 'plate'], ['كوب شاي', 25, 'glasses'], ['صحن تقديم', 90, 'plate'], ['طقم ملاعق 12', 75, 'cutlery'], ['حلة 5 لتر', 320, 'pot'], ['كاتيل', 150, 'kettle']],
+  furniture: [['طقم ملايات', 200, 'sheets'], ['مرتبة قطن', 350, 'mattress'], ['بطانية صوف', 400, 'blanket'], ['وسادة', 80, 'pillow'], ['طقم فوط', 150, 'towel'], ['كوفرتة', 250, 'blanket'], ['ستارة', 300, 'curtain']],
   tuktuk: [['مشوار قصير', 10, 'cover-tuktuk'], ['مشوار للسوق', 15, 'cover-tuktuk'], ['مشوار للقليوب', 25, 'cover-tuktuk']],
-  pharmacy: [['بنادول 24 قرص', 25, 'pills'], ['فيتامين سي', 60, 'vitamin'], ['كمامات 5 حبات', 20, 'masks'], ['مطهر 1 لتر', 70, 'disinfectant']],
+  pharmacy: [['بنادول 24 قرص', 25, 'pills'], ['فيتامين سي', 60, 'vitamin'], ['كمامات 5 حبات', 20, 'masks'], ['مطهر 1 لتر', 70, 'disinfectant'], ['بانادول اكسترا', 35, 'pills'], ['شراب كحة', 45, 'syrup'], ['لاصق جروح', 15, 'bandage'], ['قطن طبي', 20, 'cotton'], ['ميزان حرارة', 90, 'thermometer'], ['كريم حروق', 40, 'cream']],
 };
+
+// each shop gets its own selection + prices so no two shops look identical
+function shopMenu(icon, shopIndex) {
+  const pool = MENUS[icon] || [];
+  if (!pool.length) return [];
+  const start = (shopIndex * 3) % pool.length;
+  const count = Math.min(pool.length, 8 + (shopIndex % 4) * 2);
+  const out = [];
+  for (let i = 0; i < count; i++) {
+    const [name, base, img] = pool[(start + i) % pool.length];
+    const jitter = 0.92 + (((shopIndex * 7 + i * 3) % 6) * 0.03);
+    const price = Math.max(3, Math.round(base * jitter / 5) * 5);
+    out.push([name, price, img]);
+  }
+  return out;
+}
 
 if (!db.prepare('SELECT COUNT(*) c FROM sections').get().c) {
   const insSec = db.prepare('INSERT INTO sections (name, icon, sort) VALUES (?,?,?)');
@@ -80,7 +96,7 @@ if (!db.prepare('SELECT COUNT(*) c FROM sections').get().c) {
       const tag = { breakfast: 'فطار بلدي طازة', market: 'بقالة وطلبات البيت', butcher: 'لحوم وفراخ طازة', grill: 'مشويات على الفحم', sweets: 'حلويات شرقية وغربية', pharmacy: 'دوا وصيدلية', frozen: 'مجمدات', fateer: 'فطير مشلتت', snacks: 'تسالي ومكسرات', home: 'أدوات منزلية', furniture: 'مفروشات', tuktuk: 'مشاوير توكتوك' }[icon] || '';
       const sr = insShop.run(sid, shop, tag, (4.5 + Math.random() * 0.5).toFixed(1), 20 + Math.floor(Math.random() * 300), 15 + Math.floor(Math.random() * 25), (0.4 + Math.random() * 3).toFixed(1), i === 0 ? 'الأكثر طلباً' : '', i, '/img/cover-' + icon + '.jpg');
       const shopId = Number(sr.lastInsertRowid);
-      (MENUS[icon] || []).forEach(([n, p, im], k) => insItem.run(shopId, n, p, k, '/img/' + im + '.jpg'));
+      shopMenu(icon, i).forEach(([n, p, im], k) => insItem.run(shopId, n, p, k, '/img/' + im + '.jpg'));
     });
   });
 }
