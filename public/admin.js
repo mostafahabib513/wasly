@@ -1,6 +1,6 @@
 const $=(s,r=document)=>r.querySelector(s);
 const AR='0123456789';const num=n=>String(n??'').replace(/\d/g,d=>AR[+d]);
-const money=n=>num(Math.round(Number(n)||0))+' ج';
+const money=n=>{const v=Math.round((Number(n)||0)*10)/10;return num(Number.isInteger(v)?String(v):v.toFixed(1))+' ج';};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const LABEL={awaiting_approval:'مستني موافقة العميل',new:'جديد',accepted:'بيتجهّز',picked:'مع المندوب',on_way:'في الطريق',delivered:'تم التسليم',cancelled:'ملغي'};
 let S={me:null,data:null,tab:'new',form:null,catalog:null,fees:null};
