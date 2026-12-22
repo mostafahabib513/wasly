@@ -334,10 +334,8 @@ function viewCart() {
   const { shopId, lines, subtotal } = cartLines();
   if (!shopId || !lines.length) return `<div class="topbar"><button class="icon-btn" data-go="#/home">${icon('back', 18)}</button><div class="who"><div class="addr" style="font-size:17px">السلة</div></div></div>
     <div class="empty"><div class="big">السلة فاضية</div><div class="small">اختار محل وابدأ تضيف</div><div style="margin-top:16px"><button class="btn btn-primary" data-go="#/home">اتفرج على المحلات</button></div></div>`;
-  const coins = S.me?.coins || 0;
   const delivery = S.fees.delivery, service = S.fees.service;
-  const discount = Math.min(coins, Math.min(15, Math.round(subtotal * 0.1)));
-  const total = Math.max(0, subtotal + delivery + service - discount);
+  const total = subtotal + delivery + service;
   const open = S.summaryOpen;
   return `
   <div class="topbar"><button class="icon-btn" data-go="#/shop/${shopId}">${icon('back', 18)}</button>
@@ -369,7 +367,6 @@ function viewCart() {
     <div class="row small"><span class="muted">الأصناف</span><span>${money(subtotal)}</span></div>
     <div class="row small" style="margin-top:8px"><span class="muted">التوصيل</span><span>${money(delivery)}</span></div>
     <div class="row small" style="margin-top:8px"><span class="muted">خدمة التطبيق</span><span>${money(service)}</span></div>
-    ${discount ? `<div class="row small" style="margin-top:8px;color:var(--ok)"><span>خصم كوينزي</span><span>− ${money(discount)}</span></div>` : ''}
     <div class="line"></div>
     <div class="row"><b>الإجمالي</b><b style="font-size:18px">${money(total)}</b></div>
   </div>
@@ -467,8 +464,7 @@ function viewOrder(id) {
     <div class="line"></div>
     <div class="row small"><span class="muted">الأصناف</span><span>${money(o.subtotal)}</span></div>
     <div class="row small" style="margin-top:6px"><span class="muted">التوصيل</span><span>${money(o.delivery_fee)}</span></div>
-    <div class="row small" style="margin-top:6px"><span class="muted">خدمة التطبيق</span><span>${money(o.service_fee ?? 2)}</span></div>
-    ${o.discount ? `<div class="row small" style="margin-top:6px;color:var(--ok)"><span>خصم كوينزي</span><span>− ${money(o.discount)}</span></div>` : ''}
+    <div class="row small" style="margin-top:6px"><span class="muted">خدمة التطبيق</span><span>${money(o.service_fee ?? 2.5)}</span></div>
     <div class="line"></div>
     <div class="row"><b>الإجمالي</b><b style="font-size:17px">${money(o.total)}</b></div>
     <div class="row small" style="margin-top:8px"><span class="muted">الدفع</span><span>كاش</span></div>
@@ -539,7 +535,7 @@ function viewCoins() {
   <div class="card" style="background:linear-gradient(140deg,var(--accent-soft),var(--surface))">
     <div class="row"><div><div class="small muted">رصيدك</div><div style="font-size:34px;font-weight:700;margin-top:2px">${num(d.balance)}</div></div>
       <div style="width:54px;height:54px;border-radius:18px;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center">${icon('coins', 26)}</div></div>
-    <div class="small muted" style="margin-top:8px">الكوينز بتتخصم تلقائي على طلبك الجاي — أقصى ${money(d.cap)} أو 10٪.</div>
+    <div class="small muted" style="margin-top:8px">الكوينز مكافآت بتجمعها من الطلبات والمشاوير والألعاب — رصيدك بيكبر ومكانك في المتصدرين بيطلع.</div>
   </div>
   <div class="card"><h4>بتكسب كام؟</h4>
     <div class="row small" style="padding:7px 0"><span>${icon('bag', 16)} طلب توصيل</span><b>+ ${num(d.rates.order)}</b></div>
@@ -587,7 +583,7 @@ function viewGames() {
         <div style="font-size:26px;font-weight:700;margin-top:2px;line-height:1.2;white-space:nowrap">${num(coins)} كوينز</div></div>
       <div style="width:54px;height:54px;border-radius:18px;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;flex:none">${icon('coins', 26)}</div>
     </div>
-    <div class="small muted" style="margin-top:8px">بتتخصم تلقائي على طلبك الجاي — أقصى ${money(today ? today.cap : 15)} أو <span dir="ltr">10%</span>.</div>
+    <div class="small muted" style="margin-top:8px">إضافة كوينز لحسابك — بتكسبها من الطلبات والمشاوير والألعاب، ورصيدك بيظهر في المتصدرين.</div>
     <button class="pill" style="margin-top:10px" data-go="#/coins">اعرف أكتر</button>
   </div>
 
