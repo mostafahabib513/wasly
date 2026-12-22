@@ -1,0 +1,17 @@
+{
+  "name": "wasly",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Wasly delivery app",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "puppeteer-core": "^26.3.0"
+  }
+}
