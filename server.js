@@ -473,6 +473,14 @@ app.post('/api/games/play', (req, res) => {
   res.json({ coins: COIN.game });
 });
 
+app.get('/api/games/today', (req, res) => {
+  if (!need(req, res)) return;
+  const rows = db.prepare('SELECT game, COUNT(*) c FROM plays WHERE user_id=? AND day=? GROUP BY game').all(req.user.id, day());
+  const counts = {};
+  for (const r of rows) counts[r.game] = r.c;
+  res.json({ counts, limit: 3, coins: req.user.coins });
+});
+
 app.get('/api/healthz', (req, res) => res.json({ ok: true, store: 'sqlite', users: db.prepare('SELECT COUNT(*) c FROM users').get().c }));
 
 
