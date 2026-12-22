@@ -528,6 +528,7 @@ function viewTrip(id) {
 }
 
 /* ---------- coins / leaderboard ---------- */
+const COIN_RATES = { order: 50, toktok: 30, game: 5 };
 function viewCoins() {
   const d = S.data['coins'];
   if (!d) return `<div style="padding:16px 18px">${'<div class="skeleton"></div>'.repeat(3)}</div>`;
@@ -542,6 +543,13 @@ function viewCoins() {
     <div class="row small" style="padding:7px 0"><span>${icon('bag', 16)} طلب توصيل</span><b><span dir="ltr">+${num(d.rates.order)}</span></b></div>
     <div class="row small" style="padding:7px 0"><span>${icon('tuktuk', 16)} مشوار توكتوك</span><b><span dir="ltr">+${num(d.rates.toktok)}</span></b></div>
     <div class="row small" style="padding:7px 0"><span>${icon('game', 16)} اللعبة اليومية</span><b><span dir="ltr">+${num(d.rates.game)}</span></b></div>
+  </div>
+  <div class="card" style="background:linear-gradient(140deg,var(--surface),var(--accent-soft))">
+    <div class="row" style="margin-bottom:6px"><h4 style="margin:0">جوائز آخر الشهر</h4>${icon('trophy', 18)}</div>
+    <div class="row small" style="padding:7px 0;border-bottom:1px solid var(--line)"><span><b>#1</b> المركز الأول</span><b>هدية + توصيل مجاني</b></div>
+    <div class="row small" style="padding:7px 0;border-bottom:1px solid var(--line)"><span><b>#2</b> المركز التاني</span><b>هدية</b></div>
+    <div class="row small" style="padding:7px 0"><span><b>#3</b> المركز التالت</span><b>هدية</b></div>
+    <div class="small muted" style="margin-top:8px">الترتيب بيتصفّر أول كل شهر — كل شهر فرصة جديدة تتصدّر.</div>
   </div>
   <div class="card">
     <div class="row" style="margin-bottom:10px"><h4 style="margin:0">السجل</h4><button class="pill" data-go="#/games">${icon('game', 15)} العب واكسب</button></div>
@@ -563,7 +571,18 @@ function viewLeaderboard() {
   <div class="card">${d.rows.map((r, i) => `<div class="row" style="padding:9px 0;border-bottom:1px solid var(--line)">
     <div style="display:flex;align-items:center;gap:10px"><div class="avatar" style="width:32px;height:32px;font-size:13px;background:${i < 3 ? 'var(--accent)' : 'var(--surface-3)'};color:${i < 3 ? 'var(--accent-ink)' : 'var(--text)'}">${num(i + 1)}</div>
     <span style="font-weight:${r.id === S.me.id ? 700 : 500}">${esc(r.name)}${r.id === S.me.id ? ' (إنت)' : ''}</span></div><b>${num(r.pts)}</b></div>`).join('')}</div>
-  <div class="card"><div class="small muted">جوايز آخر الشهر: أول 3 — هدية + توصيل مجاني شهر كامل.</div></div><div style="height:12px"></div>`;
+  <div class="card"><h4>إزاي بتتقدم؟</h4>
+    <div class="row small" style="padding:7px 0"><span>${icon('bag', 16)} طلب توصيل</span><b><span dir="ltr">+${num(COIN_RATES.order)}</span></b></div>
+    <div class="row small" style="padding:7px 0"><span>${icon('tuktuk', 16)} مشوار توكتوك</span><b><span dir="ltr">+${num(COIN_RATES.toktok)}</span></b></div>
+    <div class="row small" style="padding:7px 0"><span>${icon('game', 16)} اللعبة اليومية</span><b><span dir="ltr">+${num(COIN_RATES.game)}</span></b></div>
+    <div class="small muted" style="margin-top:8px">كل نقطة بتتجمع من أول الشهر لحد آخره، وبعدها الترتيب بيبدأ من جديد.</div>
+  </div>
+  <div class="card" style="background:linear-gradient(140deg,var(--surface),var(--accent-soft))">
+    <div class="row" style="margin-bottom:6px"><h4 style="margin:0">جوائز آخر الشهر</h4>${icon('trophy', 18)}</div>
+    <div class="row small" style="padding:7px 0;border-bottom:1px solid var(--line)"><span><b>#1</b> المركز الأول</span><b>هدية + توصيل مجاني</b></div>
+    <div class="row small" style="padding:7px 0;border-bottom:1px solid var(--line)"><span><b>#2</b> المركز التاني</span><b>هدية</b></div>
+    <div class="row small" style="padding:7px 0"><span><b>#3</b> المركز التالت</span><b>هدية</b></div>
+  </div><div style="height:12px"></div>`;
 }
 
 /* ---------- games ---------- */
