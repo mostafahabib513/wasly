@@ -10,6 +10,7 @@ fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
 const db = new DatabaseSync(DB_PATH);
 db.exec('PRAGMA journal_mode = WAL');
 try { db.exec('ALTER TABLE orders ADD COLUMN service_fee REAL DEFAULT 2.5'); } catch (e) {}
+try { db.exec('ALTER TABLE orders ADD COLUMN public_token TEXT'); } catch (e) {}
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY AUTOINCREMENT, phone TEXT UNIQUE NOT NULL, name TEXT, password_hash TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'customer', address TEXT DEFAULT '', coins INTEGER DEFAULT 0, online INTEGER DEFAULT 0, lat REAL, lng REAL, loc_at INTEGER, created_at INTEGER);
@@ -17,7 +18,7 @@ CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user_id INTEGER NOT
 CREATE TABLE IF NOT EXISTS sections (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, icon TEXT NOT NULL, sort INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS shops (id INTEGER PRIMARY KEY AUTOINCREMENT, section_id INTEGER NOT NULL, name TEXT NOT NULL, tagline TEXT DEFAULT '', rating REAL DEFAULT 4.7, reviews INTEGER DEFAULT 40, minutes INTEGER DEFAULT 25, distance_km REAL DEFAULT 1.0, badge TEXT DEFAULT '', open INTEGER DEFAULT 1, sort INTEGER DEFAULT 0, phone TEXT DEFAULT '', img TEXT DEFAULT '');
 CREATE TABLE IF NOT EXISTS items (id INTEGER PRIMARY KEY AUTOINCREMENT, shop_id INTEGER NOT NULL, name TEXT NOT NULL, price REAL NOT NULL, unit TEXT DEFAULT '', available INTEGER DEFAULT 1, sort INTEGER DEFAULT 0, options TEXT DEFAULT '', img TEXT DEFAULT '');
-CREATE TABLE IF NOT EXISTS orders (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT UNIQUE, user_id INTEGER, shop_id INTEGER, courier_id INTEGER, status TEXT DEFAULT 'new', subtotal REAL DEFAULT 0, delivery_fee REAL DEFAULT 10, discount REAL DEFAULT 0, total REAL DEFAULT 0, address TEXT, notes TEXT DEFAULT '', payment TEXT DEFAULT 'cash', created_by TEXT DEFAULT 'customer', approval TEXT DEFAULT 'none', rating INTEGER, created_at INTEGER, accepted_at INTEGER, picked_at INTEGER, delivered_at INTEGER, cancelled_at INTEGER, service_fee REAL DEFAULT 2.5);
+CREATE TABLE IF NOT EXISTS orders (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT UNIQUE, user_id INTEGER, shop_id INTEGER, courier_id INTEGER, status TEXT DEFAULT 'new', subtotal REAL DEFAULT 0, delivery_fee REAL DEFAULT 10, discount REAL DEFAULT 0, total REAL DEFAULT 0, address TEXT, notes TEXT DEFAULT '', payment TEXT DEFAULT 'cash', created_by TEXT DEFAULT 'customer', approval TEXT DEFAULT 'none', rating INTEGER, created_at INTEGER, accepted_at INTEGER, picked_at INTEGER, delivered_at INTEGER, cancelled_at INTEGER, service_fee REAL DEFAULT 2.5, public_token TEXT);
 CREATE TABLE IF NOT EXISTS order_items (id INTEGER PRIMARY KEY AUTOINCREMENT, order_id INTEGER, item_id INTEGER, name TEXT, price REAL, qty INTEGER);
 CREATE TABLE IF NOT EXISTS trips (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT UNIQUE, user_id INTEGER, driver_id INTEGER, from_label TEXT, to_label TEXT, km REAL DEFAULT 2.4, fare REAL DEFAULT 10, status TEXT DEFAULT 'searching', rating INTEGER, created_at INTEGER, started_at INTEGER, ended_at INTEGER, cancelled_at INTEGER);
 CREATE TABLE IF NOT EXISTS coin_log (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, amount INTEGER, reason TEXT, ref TEXT, created_at INTEGER);
@@ -33,6 +34,8 @@ const now = () => Date.now();
 const day = () => new Date().toISOString().slice(0, 10);
 const hash = (p) => crypto.scryptSync(String(p), 'wasly', 32).toString('hex');
 const code = (p) => p + '-' + String(Math.floor(1000 + Math.random() * 9000));
+const ptoken = () => crypto.randomBytes(12).toString('base64url');
+db.prepare('SELECT id FROM orders WHERE public_token IS NULL').all().forEach((r) => db.prepare('UPDATE orders SET public_token=? WHERE id=?').run(ptoken(), r.id));
 
 // ---------- seed catalog ----------
 const SEED = [
@@ -190,18 +193,20 @@ function haversine(a, b) {
   const x = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * Math.PI / 180) * Math.cos(b.lat * Math.PI / 180) * Math.sin(dLng / 2) ** 2;
   return 2 * R * Math.asin(Math.sqrt(x));
 }
-function orderView(o, withItems = true) {
+function orderView(o, withItems = true, viewer = null) {
   const shop = db.prepare('SELECT name, img FROM shops WHERE id=?').get(o.shop_id);
   const courier = o.courier_id ? db.prepare('SELECT id, name, phone, lat, lng, loc_at FROM users WHERE id=?').get(o.courier_id) : null;
-  const live = courier && courier.lat && ['accepted', 'picked', 'on_way'].includes(o.status);
+  const active = ['accepted', 'picked', 'on_way'].includes(o.status);
+  const allowLoc = !!viewer && (viewer.role === 'admin' || viewer.id === o.user_id || (viewer.id === o.courier_id && active));
+  const live = allowLoc && courier && courier.lat && active;
   const km = live ? haversine({ lat: courier.lat, lng: courier.lng }, DEST) : null;
   const eta = live ? Math.max(1, Math.ceil((km / 20) * 60)) : null;
   const items = withItems ? db.prepare('SELECT oi.name, oi.price, oi.qty, i.img FROM order_items oi LEFT JOIN items i ON i.id = oi.item_id WHERE oi.order_id=?').all(o.id) : [];
   const customer = db.prepare('SELECT name, phone FROM users WHERE id=?').get(o.user_id);
   return {
     ...o, shop_name: shop ? shop.name : '', shop_img: shop ? shop.img : '', items,
-    courier: courier ? { id: courier.id, name: courier.name, phone: courier.phone, photo: '/img/courier' + (courier.id % 3) + '.jpg', rating: 4.8, trips: 128, lat: courier.lat, lng: courier.lng, loc_at: courier.loc_at } : null,
-    eta, eta_km: km ? Math.round(km * 10) / 10 : null, server_now: now(), dest: DEST,
+    courier: courier ? { id: courier.id, name: courier.name, phone: courier.phone, photo: '/img/courier' + (courier.id % 3) + '.jpg', rating: 4.8, trips: 128, lat: allowLoc ? courier.lat : null, lng: allowLoc ? courier.lng : null, loc_at: allowLoc ? courier.loc_at : null } : null,
+    tracking: allowLoc && active, eta, eta_km: km ? Math.round(km * 10) / 10 : null, server_now: now(), dest: DEST,
     customer_name: customer ? customer.name : '',
   };
 }
@@ -231,9 +236,9 @@ app.post('/api/orders', (req, res) => {
   const service = setting('service_fee');
   const discount = 0;
   const total = subtotal + delivery + service;
-  const r = db.prepare(`INSERT INTO orders (code,user_id,shop_id,status,subtotal,delivery_fee,service_fee,discount,total,address,notes,payment,created_by,approval,created_at)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-    .run(code('W'), req.user.id, shop.id, 'new', subtotal, delivery, service, discount, total, String(address).trim(), String(notes || ''), 'cash', 'customer', 'none', now());
+  const r = db.prepare(`INSERT INTO orders (code,user_id,shop_id,status,subtotal,delivery_fee,service_fee,discount,total,address,notes,payment,created_by,approval,created_at,public_token)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+    .run(code('W'), req.user.id, shop.id, 'new', subtotal, delivery, service, discount, total, String(address).trim(), String(notes || ''), 'cash', 'customer', 'none', now(), ptoken());
   const oid = Number(r.lastInsertRowid);
   for (const { item, qty, unit, label } of rows) db.prepare('INSERT INTO order_items (order_id,item_id,name,price,qty) VALUES (?,?,?,?,?)').run(oid, item.id, label, unit, qty);
   res.json({ order: orderView(db.prepare('SELECT * FROM orders WHERE id=?').get(oid)) });
@@ -250,7 +255,7 @@ app.get('/api/orders/:id', (req, res) => {
   const o = db.prepare('SELECT * FROM orders WHERE id=?').get(Number(req.params.id));
   if (!o) return res.status(404).json({ error: 'الطلب مش موجود' });
   if (req.user.role !== 'admin' && o.user_id !== req.user.id && o.courier_id !== req.user.id) return res.status(403).json({ error: 'مش مسموح' });
-  res.json({ order: orderView(o), me: publicUser(req.user) });
+  res.json({ order: orderView(o, true, req.user), me: publicUser(req.user) });
 });
 
 app.post('/api/orders/:id/approve', (req, res) => {
@@ -422,9 +427,9 @@ app.post('/api/admin/orders', (req, res) => {
   const delivery = setting('delivery_fee');
   const service = setting('service_fee');
   const total = subtotal + delivery + service;
-  const r = db.prepare(`INSERT INTO orders (code,user_id,shop_id,status,subtotal,delivery_fee,service_fee,discount,total,address,notes,payment,created_by,approval,created_at)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-    .run(code('W'), cust.id, shop.id, 'awaiting_approval', subtotal, delivery, service, 0, total, String(address || cust.address || '').trim(), String(notes || ''), 'cash', 'admin', 'pending', now());
+  const r = db.prepare(`INSERT INTO orders (code,user_id,shop_id,status,subtotal,delivery_fee,service_fee,discount,total,address,notes,payment,created_by,approval,created_at,public_token)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+    .run(code('W'), cust.id, shop.id, 'awaiting_approval', subtotal, delivery, service, 0, total, String(address || cust.address || '').trim(), String(notes || ''), 'cash', 'admin', 'pending', now(), ptoken());
   const oid = Number(r.lastInsertRowid);
   for (const { d, qty } of rows) db.prepare('INSERT INTO order_items (order_id,item_id,name,price,qty) VALUES (?,?,?,?,?)').run(oid, d.id, d.name, d.price, qty);
   res.json({ order: orderView(db.prepare('SELECT * FROM orders WHERE id=?').get(oid)) });
@@ -537,8 +542,12 @@ app.post('/api/admin/settings', (req, res) => {
 });
 
 app.get('/r/:code', (req, res) => {
-  const o = db.prepare('SELECT * FROM orders WHERE code=?').get(String(req.params.code));
-  if (!o) return res.status(404).send('<body style="font-family:sans-serif;padding:40px;text-align:center">الفاتورة مش موجودة</body>');
+  const o = db.prepare('SELECT * FROM orders WHERE public_token=?').get(String(req.params.code));
+  const gone = '<body style="font-family:sans-serif;padding:40px;text-align:center;color:#5A6660"><h3>الفاتورة دي مش متاحة</h3><div style="margin-top:8px;font-size:13px">الرابط انتهت صلاحيته أو الأوردر اتقفل.</div></body>';
+  if (!o) return res.status(404).send(gone);
+  const closedAt = o.delivered_at || o.cancelled_at;
+  const expired = (now() - o.created_at) > 7 * 864e5 || (closedAt && (now() - closedAt) > 864e5);
+  if (expired) return res.status(410).send(gone);
   const items = db.prepare('SELECT oi.name, oi.price, oi.qty, i.img FROM order_items oi LEFT JOIN items i ON i.id = oi.item_id WHERE oi.order_id=?').all(o.id);
   const shop = db.prepare('SELECT name, img, rating, minutes FROM shops WHERE id=?').get(o.shop_id);
   const dt = new Date(o.created_at).toLocaleString('ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo', dateStyle: 'full', timeStyle: 'short' });
@@ -609,8 +618,6 @@ app.get('/r/:code', (req, res) => {
     </div>
     <div class="grand"><span class="l">الإجمالي · كاش</span><span class="v">${m(o.total)}</span></div>
     <div class="foot">
-      ${o.notes ? `<div class="addr"><b>ملاحظات:</b> ${o.notes}</div>` : ''}
-      <div class="addr"><b>العنوان:</b> ${o.address || ''}</div>
       <div class="ty"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#14553C" stroke-width="2" style="vertical-align:-2px;margin-left:4px"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg>شكرًا لطلبك من وصلي</div>
     </div>
   </div>
