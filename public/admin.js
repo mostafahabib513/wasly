@@ -120,5 +120,5 @@ async function sendOrder(){
   try{await api('/api/admin/orders',{method:'POST',body:{customerPhone:f.phone,shopId:f.shopId,items,address:f.address}});
     S.form=null;await load();render();toast('اتبعت للعميل يوافق');}catch(e){toast(e.message);}
 }
-setInterval(async()=>{if(S.me&&S.me.role==='admin'&&!S.form){try{await load();render();}catch(e){}}},15000);
+setInterval(async()=>{if(S.me&&S.me.role==='admin'&&!S.form){try{await load();render();}catch(e){}}},5000);
 boot();
