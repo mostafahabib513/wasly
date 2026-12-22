@@ -15,8 +15,8 @@ db.exec(`
 CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY AUTOINCREMENT, phone TEXT UNIQUE NOT NULL, name TEXT, password_hash TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'customer', address TEXT DEFAULT '', coins INTEGER DEFAULT 0, online INTEGER DEFAULT 0, lat REAL, lng REAL, loc_at INTEGER, created_at INTEGER);
 CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user_id INTEGER NOT NULL, created_at INTEGER);
 CREATE TABLE IF NOT EXISTS sections (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, icon TEXT NOT NULL, sort INTEGER DEFAULT 0);
-CREATE TABLE IF NOT EXISTS shops (id INTEGER PRIMARY KEY AUTOINCREMENT, section_id INTEGER NOT NULL, name TEXT NOT NULL, tagline TEXT DEFAULT '', rating REAL DEFAULT 4.7, reviews INTEGER DEFAULT 40, minutes INTEGER DEFAULT 25, distance_km REAL DEFAULT 1.0, badge TEXT DEFAULT '', open INTEGER DEFAULT 1, sort INTEGER DEFAULT 0, phone TEXT DEFAULT '');
-CREATE TABLE IF NOT EXISTS items (id INTEGER PRIMARY KEY AUTOINCREMENT, shop_id INTEGER NOT NULL, name TEXT NOT NULL, price REAL NOT NULL, unit TEXT DEFAULT '', available INTEGER DEFAULT 1, sort INTEGER DEFAULT 0, options TEXT DEFAULT '');
+CREATE TABLE IF NOT EXISTS shops (id INTEGER PRIMARY KEY AUTOINCREMENT, section_id INTEGER NOT NULL, name TEXT NOT NULL, tagline TEXT DEFAULT '', rating REAL DEFAULT 4.7, reviews INTEGER DEFAULT 40, minutes INTEGER DEFAULT 25, distance_km REAL DEFAULT 1.0, badge TEXT DEFAULT '', open INTEGER DEFAULT 1, sort INTEGER DEFAULT 0, phone TEXT DEFAULT '', img TEXT DEFAULT '');
+CREATE TABLE IF NOT EXISTS items (id INTEGER PRIMARY KEY AUTOINCREMENT, shop_id INTEGER NOT NULL, name TEXT NOT NULL, price REAL NOT NULL, unit TEXT DEFAULT '', available INTEGER DEFAULT 1, sort INTEGER DEFAULT 0, options TEXT DEFAULT '', img TEXT DEFAULT '');
 CREATE TABLE IF NOT EXISTS orders (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT UNIQUE, user_id INTEGER, shop_id INTEGER, courier_id INTEGER, status TEXT DEFAULT 'new', subtotal REAL DEFAULT 0, delivery_fee REAL DEFAULT 10, discount REAL DEFAULT 0, total REAL DEFAULT 0, address TEXT, notes TEXT DEFAULT '', payment TEXT DEFAULT 'cash', created_by TEXT DEFAULT 'customer', approval TEXT DEFAULT 'none', rating INTEGER, created_at INTEGER, accepted_at INTEGER, picked_at INTEGER, delivered_at INTEGER, cancelled_at INTEGER, service_fee REAL DEFAULT 2);
 CREATE TABLE IF NOT EXISTS order_items (id INTEGER PRIMARY KEY AUTOINCREMENT, order_id INTEGER, item_id INTEGER, name TEXT, price REAL, qty INTEGER);
 CREATE TABLE IF NOT EXISTS trips (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT UNIQUE, user_id INTEGER, driver_id INTEGER, from_label TEXT, to_label TEXT, km REAL DEFAULT 2.4, fare REAL DEFAULT 10, status TEXT DEFAULT 'searching', rating INTEGER, created_at INTEGER, started_at INTEGER, ended_at INTEGER, cancelled_at INTEGER);
@@ -50,32 +50,32 @@ const SEED = [
 ];
 
 const MENUS = {
-  breakfast: [['فول مدمس', 15], ['طعمية ٣ حبات', 10], ['بسطرمة', 25], ['سجق', 30], ['بيض مقلي', 15], ['شكشوكة', 20], ['بطاطس محمرة', 20], ['شاي', 5]],
-  market: [['أرز ١ كيلو', 32], ['سكر ١ كيلو', 38], ['زيت ١ لتر', 75], ['لبن ١ لتر', 35], ['مكرونة ٥٠٠ جم', 18], ['مياه ١.٥ لتر', 7], ['بيض ١٥ حبة', 95], ['جبنة رومي ٢٥٠ جم', 90]],
-  frozen: [['كفتة مجمدة ٥٠٠ جم', 120], ['بسلة مجمدة ٤٠٠ جم', 35], ['بطاطس شيبسي مجمدة', 45], ['ورق عنب مجمد', 60]],
-  butcher: [['لحمة بقري ١ كيلو', 380], ['كفتة ١ كيلو', 320], ['فراخ بلدي ١ كيلو', 160], ['سجق ٥٠٠ جم', 140], ['ريش ضاني ١ كيلو', 450]],
-  fateer: [['فطيرة مشلتت', 25], ['فطيرة جبنة', 30], ['فطيرة لحمة', 40], ['فطيرة سجق', 35]],
-  grill: [['ربع فرخة مشوي', 90], ['كفتة مشوية ١٠٠ جم', 45], ['ريش مشوية', 150], ['حمام مشوي', 120]],
-  sweets: [['بسبوسة ١ كيلو', 110], ['كنافة ١ كيلو', 140], ['بقلاوة ١ كيلو', 220], ['بتي فور ١ كيلو', 180]],
-  snacks: [['لب سوري ١٠٠ جم', 25], ['سوداني مملح ١٠٠ جم', 20], ['فصفص ١٠٠ جم', 15], ['مكسرات مشكلة ٢٥٠ جم', 90]],
-  home: [['طقم كوبايات ٦', 120], ['مقلاة ٢٤ سم', 180], ['طبق تقديم', 90]],
-  furniture: [['طقم ملايات', 200], ['مرتبة قطن', 350], ['بطانية صوف', 400]],
-  tuktuk: [['مشوار قصير', 10], ['مشوار للسوق', 15], ['مشوار للقليوب', 25]],
-  pharmacy: [['بنادول ٢٤ قرص', 25], ['فيتامين سي', 60], ['كمامات ٥ حبات', 20], ['مطهر ١ لتر', 70]],
+  breakfast: [['فول مدمس', 15, 'foul'], ['طعمية ٣ حبات', 10, 'falafel'], ['بسطرمة', 25, 'pastirma'], ['سجق', 30, 'sausage'], ['بيض مقلي', 15, 'eggs'], ['شكشوكة', 20, 'shakshuka'], ['بطاطس محمرة', 20, 'fries'], ['شاي', 5, 'tea']],
+  market: [['أرز ١ كيلو', 32, 'rice'], ['سكر ١ كيلو', 38, 'sugar'], ['زيت ١ لتر', 75, 'oil'], ['لبن ١ لتر', 35, 'milk'], ['مكرونة ٥٠٠ جم', 18, 'pasta'], ['مياه ١.٥ لتر', 7, 'water'], ['بيض ١٥ حبة', 95, 'eggcarton'], ['جبنة رومي ٢٥٠ جم', 90, 'cheese']],
+  frozen: [['كفتة مجمدة ٥٠٠ جم', 120, 'kofta'], ['بسلة مجمدة ٤٠٠ جم', 35, 'peas'], ['بطاطس شيبسي مجمدة', 45, 'frozenfries'], ['ورق عنب مجمد', 60, 'vineleaves']],
+  butcher: [['لحمة بقري ١ كيلو', 380, 'beef'], ['كفتة ١ كيلو', 320, 'mince'], ['فراخ بلدي ١ كيلو', 160, 'chicken'], ['سجق ٥٠٠ جم', 140, 'sausage'], ['ريش ضاني ١ كيلو', 450, 'lambshops']],
+  fateer: [['فطيرة مشلتت', 25, 'flatbread'], ['فطيرة جبنة', 30, 'cheesepie'], ['فطيرة لحمة', 40, 'meatpie'], ['فطيرة سجق', 35, 'sausage']],
+  grill: [['ربع فرخة مشوي', 90, 'roastchicken'], ['كفتة مشوية ١٠٠ جم', 45, 'grillkofta'], ['ريش مشوية', 150, 'lambshops'], ['حمام مشوي', 120, 'pigeon']],
+  sweets: [['بسبوسة ١ كيلو', 110, 'basbousa'], ['كنافة ١ كيلو', 140, 'kunafa'], ['بقلاوة ١ كيلو', 220, 'baklava'], ['بتي فور ١ كيلو', 180, 'cookies']],
+  snacks: [['لب سوري ١٠٠ جم', 25, 'seeds'], ['سوداني مملح ١٠٠ جم', 20, 'peanuts'], ['فصفص ١٠٠ جم', 15, 'sunflower'], ['مكسرات مشكلة ٢٥٠ جم', 90, 'nuts']],
+  home: [['طقم كوبايات ٦', 120, 'glasses'], ['مقلاة ٢٤ سم', 180, 'pan'], ['طبق تقديم', 90, 'plate']],
+  furniture: [['طقم ملايات', 200, 'sheets'], ['مرتبة قطن', 350, 'mattress'], ['بطانية صوف', 400, 'blanket']],
+  tuktuk: [['مشوار قصير', 10, 'cover-tuktuk'], ['مشوار للسوق', 15, 'cover-tuktuk'], ['مشوار للقليوب', 25, 'cover-tuktuk']],
+  pharmacy: [['بنادول ٢٤ قرص', 25, 'pills'], ['فيتامين سي', 60, 'vitamin'], ['كمامات ٥ حبات', 20, 'masks'], ['مطهر ١ لتر', 70, 'disinfectant']],
 };
 
 if (!db.prepare('SELECT COUNT(*) c FROM sections').get().c) {
   const insSec = db.prepare('INSERT INTO sections (name, icon, sort) VALUES (?,?,?)');
-  const insShop = db.prepare('INSERT INTO shops (section_id, name, tagline, rating, reviews, minutes, distance_km, badge, sort) VALUES (?,?,?,?,?,?,?,?,?)');
-  const insItem = db.prepare('INSERT INTO items (shop_id, name, price, sort) VALUES (?,?,?,?)');
+  const insShop = db.prepare('INSERT INTO shops (section_id, name, tagline, rating, reviews, minutes, distance_km, badge, sort, img) VALUES (?,?,?,?,?,?,?,?,?,?)');
+  const insItem = db.prepare('INSERT INTO items (shop_id, name, price, sort, img) VALUES (?,?,?,?,?)');
   SEED.forEach(([name, icon, shops], si) => {
     const r = insSec.run(name, icon, si);
     const sid = Number(r.lastInsertRowid);
     shops.forEach((shop, i) => {
       const tag = { breakfast: 'فطار بلدي طازة', market: 'بقالة وطلبات البيت', butcher: 'لحوم وفراخ طازة', grill: 'مشويات على الفحم', sweets: 'حلويات شرقية وغربية', pharmacy: 'دوا وصيدلية', frozen: 'مجمدات', fateer: 'فطير مشلتت', snacks: 'تسالي ومكسرات', home: 'أدوات منزلية', furniture: 'مفروشات', tuktuk: 'مشاوير توكتوك' }[icon] || '';
-      const sr = insShop.run(sid, shop, tag, (4.5 + Math.random() * 0.5).toFixed(1), 20 + Math.floor(Math.random() * 300), 15 + Math.floor(Math.random() * 25), (0.4 + Math.random() * 3).toFixed(1), i === 0 ? 'الأكثر طلباً' : '', i);
+      const sr = insShop.run(sid, shop, tag, (4.5 + Math.random() * 0.5).toFixed(1), 20 + Math.floor(Math.random() * 300), 15 + Math.floor(Math.random() * 25), (0.4 + Math.random() * 3).toFixed(1), i === 0 ? 'الأكثر طلباً' : '', i, '/img/cover-' + icon + '.jpg');
       const shopId = Number(sr.lastInsertRowid);
-      (MENUS[icon] || []).forEach(([n, p], k) => insItem.run(shopId, n, p, k));
+      (MENUS[icon] || []).forEach(([n, p, im], k) => insItem.run(shopId, n, p, k, '/img/' + im + '.jpg'));
     });
   });
 }
@@ -194,13 +194,13 @@ app.get('/api/shops/:id', (req, res) => {
 
 // ----- orders -----
 function orderView(o, withItems = true) {
-  const shop = db.prepare('SELECT name FROM shops WHERE id=?').get(o.shop_id);
+  const shop = db.prepare('SELECT name, img FROM shops WHERE id=?').get(o.shop_id);
   const courier = o.courier_id ? db.prepare('SELECT id, name, phone, lat, lng, loc_at FROM users WHERE id=?').get(o.courier_id) : null;
-  const items = withItems ? db.prepare('SELECT name, price, qty FROM order_items WHERE order_id=?').all(o.id) : [];
+  const items = withItems ? db.prepare('SELECT oi.name, oi.price, oi.qty, i.img FROM order_items oi LEFT JOIN items i ON i.id = oi.item_id WHERE oi.order_id=?').all(o.id) : [];
   const customer = db.prepare('SELECT name, phone FROM users WHERE id=?').get(o.user_id);
   return {
-    ...o, shop_name: shop ? shop.name : '', items,
-    courier: courier ? { name: courier.name, phone: courier.phone, rating: 4.8, trips: 128, lat: courier.lat, lng: courier.lng, loc_at: courier.loc_at } : null,
+    ...o, shop_name: shop ? shop.name : '', shop_img: shop ? shop.img : '', items,
+    courier: courier ? { id: courier.id, name: courier.name, phone: courier.phone, photo: '/img/courier' + (courier.id % 3) + '.jpg', rating: 4.8, trips: 128, lat: courier.lat, lng: courier.lng, loc_at: courier.loc_at } : null,
     customer_name: customer ? customer.name : '',
   };
 }
@@ -339,7 +339,7 @@ app.post('/api/toktok', (req, res) => {
 
 function tripView(t) {
   const d = t.driver_id ? db.prepare('SELECT id, name, phone, lat, lng, loc_at FROM users WHERE id=?').get(t.driver_id) : null;
-  return { ...t, driver: d ? { name: d.name, phone: d.phone, lat: d.lat, lng: d.lng, loc_at: d.loc_at, rating: 4.8, trips: 640 } : null };
+  return { ...t, driver: d ? { name: d.name, phone: d.phone, photo: '/img/courier' + (d.id % 3) + '.jpg', lat: d.lat, lng: d.lng, loc_at: d.loc_at, rating: 4.8, trips: 640 } : null };
 }
 app.get('/api/toktok/:id', (req, res) => {
   if (!need(req, res)) return;
