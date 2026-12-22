@@ -397,7 +397,7 @@ app.post('/api/courier/ping', (req, res) => {
 app.get('/api/courier/tasks', (req, res) => {
   if (!need(req, res, ['courier', 'admin'])) return;
   const rows = db.prepare("SELECT * FROM orders WHERE courier_id=? AND status NOT IN ('delivered','cancelled') ORDER BY id DESC").all(req.user.id);
-  res.json({ tasks: rows.map(o => orderView(o)) });
+  res.json({ tasks: rows.map(o => { const v = orderView(o, true, req.user); const cu = db.prepare('SELECT phone FROM users WHERE id=?').get(o.user_id); return { ...v, customer_phone: cu ? cu.phone : '', dest_lat: DEST.lat, dest_lng: DEST.lng }; }) });
 });
 app.post('/api/courier/orders/:id/status', (req, res) => {
   if (!need(req, res, ['courier', 'admin'])) return;
