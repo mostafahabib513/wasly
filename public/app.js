@@ -580,11 +580,13 @@ function viewGames() {
     <div class="who"><div class="addr" style="font-size:19px">ألعاب الوقت الضايع</div><div class="hello">كل لعبة +٥ كوينز · ٣ مرات في اليوم</div></div></div>
 
   <div class="card" style="background:linear-gradient(140deg,var(--accent-soft),var(--surface));margin:0 18px 14px">
-    <div class="row"><div><div class="small muted">كوينزك</div>
-      <div style="font-size:32px;font-weight:700;margin-top:2px">${num(coins)}</div></div>
-      <div style="width:54px;height:54px;border-radius:18px;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center">${icon('coins', 26)}</div></div>
-    <div class="row" style="margin-top:10px"><span class="small muted" style="flex:1">بتتخصم تلقائي على طلبك الجاي</span>
-      <button class="pill" data-go="#/coins">اعرف أكتر</button></div>
+    <div class="row" style="align-items:flex-start">
+      <div><div class="small muted">كوينزك</div>
+        <div style="font-size:34px;font-weight:700;margin-top:2px;line-height:1.1">${num(coins)} <span style="font-size:13px;font-weight:500;color:var(--muted)">كوينز</span></div></div>
+      <div style="width:54px;height:54px;border-radius:18px;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;flex:none">${icon('coins', 26)}</div>
+    </div>
+    <div class="small muted" style="margin-top:8px">بتتخصم تلقائي على طلبك الجاي — أقصى ${money(today ? today.cap : 15)} أو ١٠٪.</div>
+    <button class="pill" style="margin-top:10px" data-go="#/coins">اعرف أكتر</button>
   </div>
 
   ${GAMES.map((g) => {
@@ -607,6 +609,11 @@ function viewGames() {
       <span style="font-weight:${S.me && r.id === S.me.id ? 700 : 500}">${esc(r.name)}${S.me && r.id === S.me.id ? ' (إنت)' : ''}</span></div>
       <b>${num(r.pts)}</b></div>`).join('') : '<div class="small muted">لسه محدش كسب — كن أول واحد</div>'}
     ${board ? `<div class="small muted" style="margin-top:10px">مكانك #${num(board.rank)} · نقاطك ${num(board.mine)}${board.gap ? ` · فاضلك ${num(board.gap)} نقطة تسبق اللي قبلك` : ''}</div>` : ''}
+  </div>
+  <div class="card"><h4 style="margin:0 0 4px">تكسب كوينز من إيه؟</h4>
+    <div class="row small" style="padding:7px 0"><span>${icon('bag', 16)} طلب توصيل</span><b>+ ${num(today ? today.rates.order : 50)}</b></div>
+    <div class="row small" style="padding:7px 0"><span>${icon('tuktuk', 16)} مشوار توكتوك</span><b>+ ${num(today ? today.rates.toktok : 30)}</b></div>
+    <div class="row small" style="padding:7px 0"><span>${icon('game', 16)} اللعبة اليومية</span><b>+ ${num(today ? today.rates.game : 5)}</b></div>
   </div>
   <div style="height:12px"></div>`;
 }
