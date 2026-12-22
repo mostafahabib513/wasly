@@ -612,7 +612,7 @@ app.get('/r/:code', (req, res) => {
     <div class="foot">
       ${o.notes ? `<div class="addr"><b>ملاحظات:</b> ${o.notes}</div>` : ''}
       <div class="addr"><b>العنوان:</b> ${o.address || ''}</div>
-      <div class="ty">شكرًا لطلبك من وصلي 🌿</div>
+      <div class="ty"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#14553C" stroke-width="2" style="vertical-align:-2px;margin-left:4px"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg>شكرًا لطلبك من وصلي</div>
     </div>
   </div>
   <div class="btns"><button class="btn" onclick="window.print()">اطبع الفاتورة</button>
