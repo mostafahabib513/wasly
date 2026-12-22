@@ -50,18 +50,18 @@ const SEED = [
 ];
 
 const MENUS = {
-  breakfast: [['فول مدمس', 15, 'foul'], ['طعمية ٣ حبات', 10, 'falafel'], ['بسطرمة', 25, 'pastirma'], ['سجق', 30, 'sausage'], ['بيض مقلي', 15, 'eggs'], ['شكشوكة', 20, 'shakshuka'], ['بطاطس محمرة', 20, 'fries'], ['شاي', 5, 'tea']],
-  market: [['أرز ١ كيلو', 32, 'rice'], ['سكر ١ كيلو', 38, 'sugar'], ['زيت ١ لتر', 75, 'oil'], ['لبن ١ لتر', 35, 'milk'], ['مكرونة ٥٠٠ جم', 18, 'pasta'], ['مياه ١.٥ لتر', 7, 'water'], ['بيض ١٥ حبة', 95, 'eggcarton'], ['جبنة رومي ٢٥٠ جم', 90, 'cheese']],
-  frozen: [['كفتة مجمدة ٥٠٠ جم', 120, 'kofta'], ['بسلة مجمدة ٤٠٠ جم', 35, 'peas'], ['بطاطس شيبسي مجمدة', 45, 'frozenfries'], ['ورق عنب مجمد', 60, 'vineleaves']],
-  butcher: [['لحمة بقري ١ كيلو', 380, 'beef'], ['كفتة ١ كيلو', 320, 'mince'], ['فراخ بلدي ١ كيلو', 160, 'chicken'], ['سجق ٥٠٠ جم', 140, 'sausage'], ['ريش ضاني ١ كيلو', 450, 'lambshops']],
+  breakfast: [['فول مدمس', 15, 'foul'], ['طعمية 3 حبات', 10, 'falafel'], ['بسطرمة', 25, 'pastirma'], ['سجق', 30, 'sausage'], ['بيض مقلي', 15, 'eggs'], ['شكشوكة', 20, 'shakshuka'], ['بطاطس محمرة', 20, 'fries'], ['شاي', 5, 'tea']],
+  market: [['أرز 1 كيلو', 32, 'rice'], ['سكر 1 كيلو', 38, 'sugar'], ['زيت 1 لتر', 75, 'oil'], ['لبن 1 لتر', 35, 'milk'], ['مكرونة 500 جم', 18, 'pasta'], ['مياه 1.5 لتر', 7, 'water'], ['بيض 15 حبة', 95, 'eggcarton'], ['جبنة رومي 250 جم', 90, 'cheese']],
+  frozen: [['كفتة مجمدة 500 جم', 120, 'kofta'], ['بسلة مجمدة 400 جم', 35, 'peas'], ['بطاطس شيبسي مجمدة', 45, 'frozenfries'], ['ورق عنب مجمد', 60, 'vineleaves']],
+  butcher: [['لحمة بقري 1 كيلو', 380, 'beef'], ['كفتة 1 كيلو', 320, 'mince'], ['فراخ بلدي 1 كيلو', 160, 'chicken'], ['سجق 500 جم', 140, 'sausage'], ['ريش ضاني 1 كيلو', 450, 'lambshops']],
   fateer: [['فطيرة مشلتت', 25, 'flatbread'], ['فطيرة جبنة', 30, 'cheesepie'], ['فطيرة لحمة', 40, 'meatpie'], ['فطيرة سجق', 35, 'sausage']],
-  grill: [['ربع فرخة مشوي', 90, 'roastchicken'], ['كفتة مشوية ١٠٠ جم', 45, 'grillkofta'], ['ريش مشوية', 150, 'lambshops'], ['حمام مشوي', 120, 'pigeon']],
-  sweets: [['بسبوسة ١ كيلو', 110, 'basbousa'], ['كنافة ١ كيلو', 140, 'kunafa'], ['بقلاوة ١ كيلو', 220, 'baklava'], ['بتي فور ١ كيلو', 180, 'cookies']],
-  snacks: [['لب سوري ١٠٠ جم', 25, 'seeds'], ['سوداني مملح ١٠٠ جم', 20, 'peanuts'], ['فصفص ١٠٠ جم', 15, 'sunflower'], ['مكسرات مشكلة ٢٥٠ جم', 90, 'nuts']],
-  home: [['طقم كوبايات ٦', 120, 'glasses'], ['مقلاة ٢٤ سم', 180, 'pan'], ['طبق تقديم', 90, 'plate']],
+  grill: [['ربع فرخة مشوي', 90, 'roastchicken'], ['كفتة مشوية 100 جم', 45, 'grillkofta'], ['ريش مشوية', 150, 'lambshops'], ['حمام مشوي', 120, 'pigeon']],
+  sweets: [['بسبوسة 1 كيلو', 110, 'basbousa'], ['كنافة 1 كيلو', 140, 'kunafa'], ['بقلاوة 1 كيلو', 220, 'baklava'], ['بتي فور 1 كيلو', 180, 'cookies']],
+  snacks: [['لب سوري 100 جم', 25, 'seeds'], ['سوداني مملح 100 جم', 20, 'peanuts'], ['فصفص 100 جم', 15, 'sunflower'], ['مكسرات مشكلة 250 جم', 90, 'nuts']],
+  home: [['طقم كوبايات 6', 120, 'glasses'], ['مقلاة 24 سم', 180, 'pan'], ['طبق تقديم', 90, 'plate']],
   furniture: [['طقم ملايات', 200, 'sheets'], ['مرتبة قطن', 350, 'mattress'], ['بطانية صوف', 400, 'blanket']],
   tuktuk: [['مشوار قصير', 10, 'cover-tuktuk'], ['مشوار للسوق', 15, 'cover-tuktuk'], ['مشوار للقليوب', 25, 'cover-tuktuk']],
-  pharmacy: [['بنادول ٢٤ قرص', 25, 'pills'], ['فيتامين سي', 60, 'vitamin'], ['كمامات ٥ حبات', 20, 'masks'], ['مطهر ١ لتر', 70, 'disinfectant']],
+  pharmacy: [['بنادول 24 قرص', 25, 'pills'], ['فيتامين سي', 60, 'vitamin'], ['كمامات 5 حبات', 20, 'masks'], ['مطهر 1 لتر', 70, 'disinfectant']],
 };
 
 if (!db.prepare('SELECT COUNT(*) c FROM sections').get().c) {
@@ -132,7 +132,7 @@ const loginHits = new Map();
 app.post('/api/auth/signup', (req, res) => {
   const { phone, password, name, role } = req.body || {};
   if (!/^01\d{9}$/.test(String(phone || ''))) return res.status(400).json({ error: 'اكتب رقم موبايل مصري صحيح' });
-  if (!password || String(password).length < 6) return res.status(400).json({ error: 'الباسورد ٦ حروف على الأقل' });
+  if (!password || String(password).length < 6) return res.status(400).json({ error: 'الباسورد 6 حروف على الأقل' });
   if (db.prepare('SELECT id FROM users WHERE phone=?').get(phone)) return res.status(409).json({ error: 'الرقم مسجل قبل كده' });
   const r = db.prepare('INSERT INTO users (phone, name, password_hash, role, created_at) VALUES (?,?,?,?,?)')
     .run(String(phone), name || 'عميل', hash(password), role === 'courier' ? 'courier' : 'customer', now());
@@ -549,8 +549,8 @@ app.get('/r/:code', (req, res) => {
   if (!o) return res.status(404).send('<body style="font-family:sans-serif;padding:40px;text-align:center">الفاتورة مش موجودة</body>');
   const items = db.prepare('SELECT oi.name, oi.price, oi.qty, i.img FROM order_items oi LEFT JOIN items i ON i.id = oi.item_id WHERE oi.order_id=?').all(o.id);
   const shop = db.prepare('SELECT name, img, rating, minutes FROM shops WHERE id=?').get(o.shop_id);
-  const dt = new Date(o.created_at).toLocaleString('ar-EG', { timeZone: 'Africa/Cairo', dateStyle: 'full', timeStyle: 'short' });
-  const n = (x) => String(x).replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[d]);
+  const dt = new Date(o.created_at).toLocaleString('ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo', dateStyle: 'full', timeStyle: 'short' });
+  const n = (x) => String(x).replace(/\d/g, (d) => '0123456789'[d]);
   const m = (x) => n(Math.round(Number(x) || 0)) + ' ج';
   const done = o.status === 'delivered';
   const st = { new: 'تم الإرسال', assigned: 'مع المندوب', accepted: 'المندوب قبل', on_way: 'في الطريق', delivered: 'تم التسليم' }[o.status] || 'جاري';
