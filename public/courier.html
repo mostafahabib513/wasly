@@ -1,5 +1,16 @@
 <!doctype html>
-<html lang="ar" dir="rtl" data-theme="dark">
+<html lang="ar" dir="rtl" data-theme="light">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>شاشة المندوب · وصلي</title><link rel="stylesheet" href="/styles.css"></head>
-<body><div id="app"></div><script src="/courier.js"></script></body></html>
+<title>شاشة المندوب · وصلي</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="/styles.css">
+<style>#app{max-width:470px;margin:0 auto;padding-bottom:26px}#cmap{height:190px;border-radius:18px;overflow:hidden;margin:0 0 12px}
+.task-big{background:var(--surface);border:1px solid var(--line);border-radius:22px;padding:16px;box-shadow:var(--shadow);margin:0 18px 12px}
+.task-big .addr{font-size:15px;font-weight:600;margin-top:6px}
+</style></head>
+<body><div id="app"></div>
+<script>
+try { var t = localStorage.getItem('wasly_theme'); if (t === 'dark') document.documentElement.setAttribute('data-theme','dark'); if (t === 'light') document.documentElement.setAttribute('data-theme','light'); } catch (e) {}
+</script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="/courier.js"></script></body></html>
