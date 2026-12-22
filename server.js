@@ -201,7 +201,7 @@ function orderView(o, withItems = true, viewer = null) {
   const shop = db.prepare('SELECT name, img FROM shops WHERE id=?').get(o.shop_id);
   const courier = o.courier_id ? db.prepare('SELECT id, name, phone, lat, lng, loc_at FROM users WHERE id=?').get(o.courier_id) : null;
   const active = ['accepted', 'picked', 'on_way'].includes(o.status);
-  const allowLoc = !!viewer && (viewer.role === 'admin' || viewer.id === o.user_id || (viewer.id === o.courier_id && active));
+  const allowLoc = !!viewer && (viewer.role === 'admin' || (active && (viewer.id === o.user_id || viewer.id === o.courier_id)));
   const live = allowLoc && courier && courier.lat && active;
   const km = live ? haversine({ lat: courier.lat, lng: courier.lng }, DEST) : null;
   const eta = live ? Math.max(1, Math.ceil((km / 20) * 60)) : null;
@@ -372,19 +372,19 @@ app.post('/api/toktok/:id/finish', (req, res) => {
 
 // ----- courier -----
 app.post('/api/courier/ping', (req, res) => {
-  if (!need(req, ['courier', 'admin'])) return;
+  if (!need(req, res, ['courier', 'admin'])) return;
   const { lat, lng, online } = req.body || {};
   db.prepare('UPDATE users SET lat=?, lng=?, loc_at=?, online=? WHERE id=?')
     .run(Number(lat) || req.user.lat, Number(lng) || req.user.lng, now(), online ? 1 : 0, req.user.id);
   res.json({ ok: true });
 });
 app.get('/api/courier/tasks', (req, res) => {
-  if (!need(req, ['courier', 'admin'])) return;
+  if (!need(req, res, ['courier', 'admin'])) return;
   const rows = db.prepare("SELECT * FROM orders WHERE courier_id=? AND status NOT IN ('delivered','cancelled') ORDER BY id DESC").all(req.user.id);
   res.json({ tasks: rows.map(o => orderView(o)) });
 });
 app.post('/api/courier/orders/:id/status', (req, res) => {
-  if (!need(req, ['courier', 'admin'])) return;
+  if (!need(req, res, ['courier', 'admin'])) return;
   const o = db.prepare('SELECT * FROM orders WHERE id=?').get(Number(req.params.id));
   if (!o) return res.status(404).json({ error: 'الطلب مش موجود' });
   const next = String(req.body.status || '');
@@ -398,7 +398,7 @@ app.post('/api/courier/orders/:id/status', (req, res) => {
 
 // ----- admin -----
 app.get('/api/admin/summary', (req, res) => {
-  if (!need(req, ['admin'])) return;
+  if (!need(req, res, ['admin'])) return;
   const orders = db.prepare("SELECT * FROM orders ORDER BY id DESC LIMIT 40").all();
   const couriers = db.prepare("SELECT id, name, phone, online, lat, lng, loc_at FROM users WHERE role='courier'").all()
     .map(c => ({ ...c, phone: masked(c.phone) }));
@@ -414,7 +414,7 @@ app.get('/api/admin/summary', (req, res) => {
 });
 
 app.post('/api/admin/orders', (req, res) => {
-  if (!need(req, ['admin'])) return;
+  if (!need(req, res, ['admin'])) return;
   const { customerPhone, shopId, items, address, notes } = req.body || {};
   const cust = db.prepare("SELECT * FROM users WHERE phone=?").get(String(customerPhone || ''));
   if (!cust) return res.status(400).json({ error: 'العميل مش مسجل — لازم يكون عنده حساب' });
@@ -440,7 +440,7 @@ app.post('/api/admin/orders', (req, res) => {
 });
 
 app.post('/api/admin/orders/:id/assign', (req, res) => {
-  if (!need(req, ['admin'])) return;
+  if (!need(req, res, ['admin'])) return;
   const o = db.prepare('SELECT * FROM orders WHERE id=?').get(Number(req.params.id));
   if (!o) return res.status(404).json({ error: 'الطلب مش موجود' });
   db.prepare("UPDATE orders SET courier_id=?, status='accepted', accepted_at=? WHERE id=?").run(Number(req.body.courierId), now(), o.id);
@@ -448,7 +448,7 @@ app.post('/api/admin/orders/:id/assign', (req, res) => {
 });
 
 app.post('/api/admin/shops/:id/toggle', (req, res) => {
-  if (!need(req, ['admin'])) return;
+  if (!need(req, res, ['admin'])) return;
   const s = db.prepare('SELECT * FROM shops WHERE id=?').get(Number(req.params.id));
   if (!s) return res.status(404).json({ error: 'المحل مش موجود' });
   db.prepare('UPDATE shops SET open=? WHERE id=?').run(s.open ? 0 : 1, s.id);
@@ -456,7 +456,7 @@ app.post('/api/admin/shops/:id/toggle', (req, res) => {
 });
 
 app.post('/api/admin/items', (req, res) => {
-  if (!need(req, ['admin'])) return;
+  if (!need(req, res, ['admin'])) return;
   const { shopId, name, price } = req.body || {};
   if (!shopId || !name || !(Number(price) > 0)) return res.status(400).json({ error: 'بيانات ناقصة' });
   const r = db.prepare('INSERT INTO items (shop_id, name, price, sort) VALUES (?,?,?,99)').run(Number(shopId), String(name), Number(price));
@@ -533,11 +533,11 @@ app.get('/api/reorder', (req, res) => {
 
 app.get('/api/fees', (req, res) => res.json({ delivery: setting('delivery_fee'), service: setting('service_fee') }));
 app.get('/api/admin/settings', (req, res) => {
-  if (!need(req, ['admin'])) return;
+  if (!need(req, res, ['admin'])) return;
   res.json({ delivery: setting('delivery_fee'), service: setting('service_fee') });
 });
 app.post('/api/admin/settings', (req, res) => {
-  if (!need(req, ['admin'])) return;
+  if (!need(req, res, ['admin'])) return;
   const d = Number((req.body || {}).delivery), s = Number((req.body || {}).service);
   if (!(d >= 0) || !(s >= 0)) return res.status(400).json({ error: 'أرقام غير صحيحة' });
   db.prepare("INSERT INTO settings (key,value) VALUES ('delivery_fee',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(String(d));
@@ -631,7 +631,7 @@ app.get('/r/:code', (req, res) => {
 });
 
 app.post('/api/admin/secure', (req, res) => {
-  if (!need(req, ['admin'])) return;
+  if (!need(req, res, ['admin'])) return;
   const demo = ['01111111111', '01222222222', '01333333333', '01012345678'];
   for (const ph of demo) {
     const u = db.prepare('SELECT id FROM users WHERE phone=?').get(ph);
