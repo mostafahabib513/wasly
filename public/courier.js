@@ -15,7 +15,7 @@ async function boot(){
     $('#go').onclick=async()=>{try{await api('/api/auth/login',{method:'POST',body:{phone:$('#p').value.trim(),password:$('#w').value}});location.reload();}catch(e){toast(e.message);}};return;}
   S.online=!!S.me.online; await load(); render(); startGPS();
 }
-async function load(){const d=await api('/api/courier/tasks');S.tasks=d.tasks;}
+async function load(){const d=await api('/api/courier/tasks');const before=S.tasks.length;S.tasks=d.tasks;if(d.tasks.length>before&&LASTPOS)sendPos(LASTPOS);}
 function render(){
   $('#app').innerHTML=`<div class="topbar"><div class="who"><div class="addr" style="font-size:19px">شاشة المندوب</div>
     <div class="hello">${esc(S.me.name)} · ${esc(S.me.phone)}</div></div>
@@ -50,7 +50,7 @@ function startGPS(){
   if(navigator.geolocation&&WATCH===null){
     WATCH=navigator.geolocation.watchPosition(p=>{LASTPOS=p;if(Date.now()-LASTSEND>3500){LASTSEND=Date.now();sendPos(p);}},()=>{},{enableHighAccuracy:true,maximumAge:2000,timeout:15000});
   }
-  setInterval(()=>{if(!S.online)return;if(LASTPOS)sendPos(LASTPOS);else ping();},4000);
+  setInterval(()=>{const active=S.tasks.some(t=>['accepted','picked','on_way'].includes(t.status));if(!S.online&&!active)return;if(LASTPOS)sendPos(LASTPOS);else ping();},4000);
   setInterval(async()=>{try{await load();render();}catch(e){}},5000);
 }
 boot();
