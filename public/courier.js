@@ -1,6 +1,6 @@
 const $=(s,r=document)=>r.querySelector(s);
 const AR='0123456789';const num=n=>String(n??'').replace(/\d/g,d=>AR[+d]);
-const money=n=>num(Math.round(Number(n)||0))+' ج';
+const money=n=>{const v=Math.round((Number(n)||0)*10)/10;return num(Number.isInteger(v)?String(v):v.toFixed(1))+' ج';};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const LABEL={new:'جديد',accepted:'روح للمحل',picked:'استلمت — في الطريق',on_way:'في الطريق للعميل',delivered:'تم التسليم',cancelled:'ملغي',awaiting_approval:'مستني موافقة'};
 let S={me:null,tasks:[],online:false};
@@ -33,11 +33,24 @@ function render(){
   </div>`).join(''):'<div class="empty"><div class="big">مفيش طلبات مسندة ليك</div><div class="small">لما الأدمن يعينك هيظهر هنا</div></div>'}`;
   $('#onoff').onclick=()=>{S.online=!S.online;ping();render();};
   $('#app').onclick=async(e)=>{const b=e.target.closest('[data-next]');if(!b)return;
-    try{await api('/api/courier/orders/'+b.dataset.next+'/status',{method:'POST',body:{status:b.dataset.st}});await load();render();toast('تم');}catch(err){toast(err.message);}};
+    try{await api('/api/courier/orders/'+b.dataset.next+'/status',{method:'POST',body:{status:b.dataset.st}});ping();await load();render();toast('تم');}catch(err){toast(err.message);}};
+}
+let LASTPOS=null, LASTSEND=0, WATCH=null;
+function sendPos(pos){
+  const body={online:S.online};
+  if(pos){body.lat=pos.coords.latitude;body.lng=pos.coords.longitude;}
+  return api('/api/courier/ping',{method:'POST',body}).catch(()=>{});
 }
 function ping(){
-  if(!navigator.geolocation)return api('/api/courier/ping',{method:'POST',body:{online:S.online,lat:30.2836,lng:31.2036}});
-  navigator.geolocation.getCurrentPosition(p=>api('/api/courier/ping',{method:'POST',body:{online:S.online,lat:p.coords.latitude,lng:p.coords.longitude}}),()=>api('/api/courier/ping',{method:'POST',body:{online:S.online}}));
+  if(!navigator.geolocation)return sendPos({coords:{latitude:30.2836,longitude:31.2036}});
+  navigator.geolocation.getCurrentPosition(p=>{LASTPOS=p;LASTSEND=Date.now();sendPos(p);},()=>sendPos(null),{enableHighAccuracy:true,maximumAge:2000,timeout:12000});
 }
-function startGPS(){ping();setInterval(()=>{if(S.online)ping();},20000);setInterval(async()=>{try{await load();render();}catch(e){}},10000);}
+function startGPS(){
+  ping();
+  if(navigator.geolocation&&WATCH===null){
+    WATCH=navigator.geolocation.watchPosition(p=>{LASTPOS=p;if(Date.now()-LASTSEND>3500){LASTSEND=Date.now();sendPos(p);}},()=>{},{enableHighAccuracy:true,maximumAge:2000,timeout:15000});
+  }
+  setInterval(()=>{if(!S.online)return;if(LASTPOS)sendPos(LASTPOS);else ping();},4000);
+  setInterval(async()=>{try{await load();render();}catch(e){}},5000);
+}
 boot();
