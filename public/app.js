@@ -213,7 +213,7 @@ function viewHome() {
     <div class="row" style="gap:10px">
       <div class="who" style="flex:1;min-width:0">
         <div class="hello">${greeting()} يا ${esc((S.me?.name || '').split(' ')[0])}</div>
-        <div class="addr">${icon('pin', 15)}<span>التوصيل إلى البيت · ${esc(S.me?.address || 'قها، القليوبية')}</span>${icon('chev', 13)}</div>
+        <div class="addr">${icon('pin', 15)}<span>${esc(S.me?.address || 'قها، القليوبية')}</span>${icon('chev', 13)}</div>
       </div>
       <div class="hero-actions">
         <button class="icon-btn" data-theme-toggle>${themeIcon()}</button>
