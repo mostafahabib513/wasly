@@ -105,7 +105,7 @@ function render() {
   const hideBar = r === '#/cart' || r.startsWith('#/order/') || r.startsWith('#/toktok/');
   const appEl = $('#app');
   appEl.innerHTML = html + (S.me ? nav(r) : '') + (S.me && !hideBar ? cartBar() : '');
-  appEl.classList.toggle('has-cart', !!(S.me && !hideBar));
+  appEl.classList.toggle('has-cart', !!(S.me && !hideBar && cartCount()));
   afterRender(r);
 }
 document.addEventListener('click', (e) => {
@@ -532,7 +532,7 @@ const COIN_RATES = { order: 50, toktok: 30, game: 5 };
 function viewCoins() {
   const d = S.data['coins'];
   if (!d) return `<div style="padding:16px 18px">${'<div class="skeleton"></div>'.repeat(3)}</div>`;
-  return `<div class="topbar"><div class="who"><div class="addr" style="font-size:19px">كوينزي</div><div class="hello">اكسب من الطلبات والمشاوير</div></div>
+  return `<div class="vpage"><div class="topbar"><div class="who"><div class="addr" style="font-size:19px">كوينزي</div><div class="hello">اكسب من الطلبات والمشاوير</div></div>
     <button class="icon-btn" data-go="#/leaderboard">${icon('trophy', 19)}</button></div>
   <div class="card" style="background:linear-gradient(140deg,var(--accent-soft),var(--surface))">
     <div class="row"><div><div class="small muted">رصيدك</div><div style="font-size:34px;font-weight:700;margin-top:2px">${num(d.balance)}</div></div>
@@ -551,17 +551,17 @@ function viewCoins() {
     <div class="row small" style="padding:7px 0"><span><b>#3</b> المركز التالت</span><b>هدية</b></div>
     <div class="small muted" style="margin-top:8px">الترتيب بيتصفّر أول كل شهر — كل شهر فرصة جديدة تتصدّر.</div>
   </div>
-  <div class="card">
+  <div class="card grow">
     <div class="row" style="margin-bottom:10px"><h4 style="margin:0">السجل</h4><button class="pill" data-go="#/games">${icon('game', 15)} العب واكسب</button></div>
     ${d.log.length ? d.log.map((l) => `<div class="row small" style="padding:7px 0;border-bottom:1px solid var(--line)">
       <div><div>${esc(l.reason)}</div><div class="tiny muted">${timeAgo(l.created_at)}${l.ref ? ' · ' + esc(l.ref) : ''}</div></div>
-      <b style="color:var(--ok)">+ ${num(l.amount)}</b></div>`).join('') : '<div class="small muted">لسه مفيش كوينز — أول طلب يوصلك +50</div>'}
-  </div><div style="height:12px"></div>`;
+      <b style="color:var(--ok)">+ ${num(l.amount)}</b></div>`).join('') : `<div class="fill-empty"><div class="ic">${icon('coins', 26)}</div><b>لسه مفيش كوينز</b><div class="small">أول طلب يوصلك = +50 كوينز</div><button class="pill" data-go="#/home" style="margin-top:4px">${icon('bag', 15)} اطلب دلوقتي</button></div>`}
+  </div></div>`;
 }
 function viewLeaderboard() {
   const d = S.data['board'];
   if (!d) return `<div style="padding:16px 18px">${'<div class="skeleton"></div>'.repeat(3)}</div>`;
-  return `<div class="topbar"><button class="icon-btn" data-go="#/coins">${icon('back', 18)}</button>
+  return `<div class="vpage"><div class="topbar"><button class="icon-btn" data-go="#/coins">${icon('back', 18)}</button>
     <div class="who"><div class="addr" style="font-size:19px">لوحة المتصدرين</div><div class="hello">ترتيب الشهر بالنقاط</div></div></div>
   <div class="card" style="background:linear-gradient(140deg,var(--accent-soft),var(--surface))">
     <div class="row"><div><div class="small muted">مكانك</div><div style="font-size:26px;font-weight:700">#${num(d.rank)}</div></div>
@@ -577,12 +577,13 @@ function viewLeaderboard() {
     <div class="row small" style="padding:7px 0"><span>${icon('game', 16)} اللعبة اليومية</span><b><span dir="ltr">+${num(COIN_RATES.game)}</span></b></div>
     <div class="small muted" style="margin-top:8px">كل نقطة بتتجمع من أول الشهر لحد آخره، وبعدها الترتيب بيبدأ من جديد.</div>
   </div>
-  <div class="card" style="background:linear-gradient(140deg,var(--surface),var(--accent-soft))">
+  <div class="card grow" style="background:linear-gradient(140deg,var(--surface),var(--accent-soft))">
     <div class="row" style="margin-bottom:6px"><h4 style="margin:0">جوائز آخر الشهر</h4>${icon('trophy', 18)}</div>
     <div class="row small" style="padding:7px 0;border-bottom:1px solid var(--line)"><span><b>#1</b> المركز الأول</span><b>هدية + توصيل مجاني</b></div>
     <div class="row small" style="padding:7px 0;border-bottom:1px solid var(--line)"><span><b>#2</b> المركز التاني</span><b>هدية</b></div>
     <div class="row small" style="padding:7px 0"><span><b>#3</b> المركز التالت</span><b>هدية</b></div>
-  </div><div style="height:12px"></div>`;
+    <div class="pin-bottom"><button class="btn" data-go="#/games" style="width:100%">${icon('game', 17)} العب واكسب نقاط</button></div>
+  </div></div>`;
 }
 
 /* ---------- games ---------- */
