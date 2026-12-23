@@ -14,6 +14,16 @@ const timeAgo = (ts) => {
 };
 const ICON_OF = { breakfast: 'breakfast', market: 'market', frozen: 'frozen', butcher: 'butcher', fateer: 'fateer', grill: 'grill', sweets: 'sweets', snacks: 'snacks', home: 'pot', furniture: 'sofa', tuktuk: 'tuktuk', pharmacy: 'pharmacy' };
 const HUE = { breakfast: 38, market: 150, frozen: 195, butcher: 5, fateer: 30, grill: 15, sweets: 330, snacks: 45, home: 265, furniture: 210, tuktuk: 42, pharmacy: 165 };
+const SEC_COLOR = { breakfast: 34, market: 152, frozen: 197, butcher: 6, fateer: 26, grill: 14, sweets: 330, snacks: 46, home: 262, furniture: 206, tuktuk: 42, pharmacy: 168 };
+const secHue = (ic) => SEC_COLOR[ic] || 150;
+function avatarHTML(u, cls = '', go = '') {
+  const name = (u && u.name) || 'و';
+  const initials = name.trim().split(/\s+/).slice(0, 2).map((w) => w[0] || '').join('');
+  const h = [...name].reduce((a, c) => a + c.charCodeAt(0), 0) % 360;
+  const style = `background:linear-gradient(140deg,hsl(${h} 42% 44%),hsl(${(h + 28) % 360} 44% 30%))`;
+  const inner = u && u.photo ? `<img src="${u.photo}" alt="">` : esc(initials);
+  return `<div class="avatar ${cls}" style="${style}" ${go ? `data-go="${go}"` : ''}>${inner}</div>`;
+}
 const thumbStyle = (seed, hue) => {
   const h = hue ?? (String(seed).split('').reduce((a, c) => a + c.charCodeAt(0), 0) % 360);
   return `background:linear-gradient(140deg,hsl(${h} 42% 42%),hsl(${(h + 26) % 360} 46% 28%))`;
@@ -199,17 +209,23 @@ function viewHome() {
   const near = [...c.shops].sort((a, b) => a.distance_km - b.distance_km).slice(0, 3);
   const open = c.shops.filter((s) => s.open).slice(3, 6);
   return `
-  <div class="topbar">
-    <div class="who"><div class="hello">${greeting()} يا ${esc((S.me?.name || '').split(' ')[0])}</div>
-      <div class="addr">${icon('pin', 16)}<span>التوصيل إلى البيت · ${esc(S.me?.address || 'قها، القليوبية')}</span>${icon('chev', 14)}</div></div>
-    <button class="icon-btn" data-theme-toggle>${themeIcon()}</button>
-    <div class="avatar" data-go="#/account">${esc((S.me?.name || 'و')[0])}</div>
-  </div>
-  <div class="search">
-    <span class="muted">${icon('search', 19)}</span>
-    <input id="q" placeholder="دوّر بالعامية: فول، لحمة، دوا…">
-    <span class="sep"></span>
-    <button class="mini" data-act="voice">${icon('mic', 19)}</button>
+  <div class="hero">
+    <div class="row" style="gap:10px">
+      <div class="who" style="flex:1;min-width:0">
+        <div class="hello">${greeting()} يا ${esc((S.me?.name || '').split(' ')[0])}</div>
+        <div class="addr">${icon('pin', 15)}<span>التوصيل إلى البيت · ${esc(S.me?.address || 'قها، القليوبية')}</span>${icon('chev', 13)}</div>
+      </div>
+      <div class="hero-actions">
+        <button class="icon-btn" data-theme-toggle>${themeIcon()}</button>
+        ${avatarHTML(S.me, '', '#/account')}
+      </div>
+    </div>
+    <div class="search">
+      <span class="muted">${icon('search', 19)}</span>
+      <input id="q" placeholder="دوّر بالعامية: فول، لحمة، دوا…">
+      <span class="sep"></span>
+      <button class="mini" data-act="voice">${icon('mic', 19)}</button>
+    </div>
   </div>
   <div id="qres"></div>
   ${statusBar()}
@@ -230,7 +246,7 @@ function viewHome() {
   </div>
   <div class="sec-title"><h3>الأقسام</h3><a data-go="#/sections">كل الأقسام ${icon('chev', 13)}</a></div>
   <div class="grid">
-    ${c.sections.slice(0, 8).map((s) => `<div class="tile" data-go="#/section/${s.id}">
+    ${c.sections.slice(0, 8).map((s) => `<div class="tile" style="--sec:${secHue(s.icon)}" data-go="#/section/${s.id}">
       <div class="ico">${icon(ICON_OF[s.icon] || 'market', 22)}</div><span>${esc(s.name.replace('قسم ', ''))}</span><span class="n">${num(s.count)} محل</span></div>`).join('')}
   </div>
   <div class="sec-title"><h3>الأقرب ليك</h3><a data-go="#/sections">الكل ${icon('chev', 13)}</a></div>
@@ -252,7 +268,7 @@ function viewSection(id) {
   const sec = (S.catalog?.sections || []).find((s) => String(s.id) === String(id));
   if (!sec) return `<div class="empty"><div class="big">القسم مش موجود</div></div>`;
   return `<div class="topbar"><button class="icon-btn" data-go="#/home">${icon('back', 18)}</button>
-    <div class="who"><div class="addr" style="font-size:17px">${esc(sec.name)}</div><div class="hello">${num(sec.count)} محل</div></div></div>
+    <div class="who"><div class="addr" style="font-size:17px"><span class="sec-dot" style="--sec:${secHue(sec.icon)}"></span>${esc(sec.name)}</div><div class="hello">${num(sec.count)} محل</div></div></div>
     ${sec.shops.length ? sec.shops.map(shopCard).join('') : `<div class="empty"><div class="big">القسم ده فاضي</div><div class="small">المحلات هتتضاف قريب</div></div>`}
     <div style="height:10px"></div>`;
 }
@@ -954,8 +970,13 @@ function viewCourier(route) {
 /* ---------- account ---------- */
 function viewAccount() {
   const t = localStorage.getItem('wasly_theme') || 'auto';
-  return `<div class="topbar"><div class="who"><div class="addr" style="font-size:19px">حسابي</div><div class="hello">${esc(S.me.phone)}</div></div>
-    <div class="avatar" style="width:52px;height:52px;font-size:20px">${esc(S.me.name[0])}</div></div>
+  return `<div class="topbar"><div class="who"><div class="addr" style="font-size:19px">حسابي</div><div class="hello">${S.me.role === 'owner' ? 'صاحب محل' : S.me.role === 'courier' ? 'مندوب' : S.me.role === 'admin' ? 'إدارة' : 'عميل'} · ${esc(S.me.phone)}</div></div></div>
+  <div class="card" style="text-align:center;background:linear-gradient(160deg,var(--brand-soft),var(--surface))">
+    <div style="display:flex;justify-content:center">${avatarHTML(S.me, 'lg')}</div>
+    <div style="font-family:'Cairo';font-weight:700;font-size:18px;margin-top:12px">${esc(S.me.name)}</div>
+    <div class="small muted" style="margin-top:3px">${esc(S.me.phone)}</div>
+    <label class="upload" style="margin-top:14px;display:inline-flex">${icon('camera', 17)}<span id="ph-lbl">${S.me.photo ? 'غيّر الصورة' : 'ارفع صورة'}</span><input type="file" accept="image/*" id="ac-photo" hidden></label>
+  </div>
   <div class="card">
     <div class="field"><label>الاسم</label><input class="input" id="ac-name" value="${esc(S.me.name)}"></div>
     <div class="field"><label>العنوان الافتراضي</label><input class="input" id="ac-addr" value="${esc(S.me.address || '')}" placeholder="الشارع، رقم العمارة، الدور"></div>
@@ -1268,6 +1289,26 @@ function updateTrack(o) {
 }
 function afterRender(r) {
   clearInterval(POLL);
+  const ph = $('#ac-photo');
+  if (ph) ph.onchange = () => {
+    const file = ph.files && ph.files[0];
+    if (!file) return;
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = async () => {
+      const max = 500;
+      let w = img.width, h = img.height;
+      if (w > max || h > max) { const k = Math.min(max / w, max / h); w = Math.round(w * k); h = Math.round(h * k); }
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      c.getContext('2d').drawImage(img, 0, 0, w, h);
+      const data = c.toDataURL('image/jpeg', 0.8);
+      URL.revokeObjectURL(url);
+      try { S.me = (await api('/api/me/photo', { method: 'POST', body: { img: data } })).user; render(); toast('اتحفظت صورتك'); }
+      catch (e) { toast(e.message); }
+    };
+    img.src = url;
+  };
   const q = $('#q');
   if (q) q.oninput = async () => {
     const v = q.value.trim();
