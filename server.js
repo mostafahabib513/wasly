@@ -747,6 +747,18 @@ app.get('/r/:code', (req, res) => {
   </body></html>`);
 });
 
+// admin assigns roles (customers can no longer pick a role at signup)
+app.post('/api/admin/role', (req, res) => {
+  if (!need(req, res, ['admin'])) return;
+  const { phone, role } = req.body || {};
+  if (!['courier', 'customer', 'admin'].includes(String(role))) return res.status(400).json({ error: 'الدور غلط' });
+  const u = db.prepare('SELECT id, role FROM users WHERE phone=?').get(String(phone || '').trim());
+  if (!u) return res.status(404).json({ error: 'مفيش حساب بالرقم ده — خلّيه يعمل حساب عادي الأول' });
+  if (u.role === 'admin' && role !== 'admin' && u.id === req.user.id) return res.status(400).json({ error: 'مش تقدر تشيل صلاحية نفسك' });
+  db.prepare('UPDATE users SET role=? WHERE id=?').run(String(role), u.id);
+  res.json({ ok: true, user_id: u.id, role });
+});
+
 app.post('/api/admin/secure', (req, res) => {
   if (!need(req, res, ['admin'])) return;
   const demo = ['01111111111', '01222222222', '01333333333', '01012345678'];
