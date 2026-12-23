@@ -239,10 +239,15 @@ function viewHome() {
     <button class="go" data-go="#/toktok">احجز</button>
   </div>
   ${reorderCard()}
-  <div class="reqbanner" data-act="req-open">
-    <div class="ic">${icon('plus', 20)}</div>
-    <div style="flex:1;min-width:0"><b>مش لاقي طلبك؟</b><div class="small muted" style="margin-top:2px">اكتبه بإيدك وإحنا نجيبهولك بالسعر</div></div>
-    ${icon('chev', 16)}
+  <div class="qa">
+    <button class="qa-card primary" data-go="#/sections">
+      <span class="qa-ic">${icon('bag', 21)}</span>
+      <span class="qa-t"><b>اطلب أوردر</b><span>اختار من منيوهات المحلات والأقسام</span></span>
+    </button>
+    <button class="qa-card" data-act="req-open">
+      <span class="qa-ic">${icon('plus', 21)}</span>
+      <span class="qa-t"><b>اكتب طلبك</b><span>مش لاقي حاجة؟ اكتبها وإحنا نجيبهالك</span></span>
+    </button>
   </div>
   <div class="sec-title"><h3>الأقسام</h3><a data-go="#/sections">كل الأقسام ${icon('chev', 13)}</a></div>
   <div class="grid">
@@ -258,7 +263,7 @@ function viewHome() {
 function viewSections() {
   const c = S.catalog || { sections: [] };
   return `<div class="topbar"><button class="icon-btn" data-go="#/home">${icon('back', 18)}</button>
-    <div class="who"><div class="addr" style="font-size:17px">كل الأقسام</div><div class="hello">${num(c.sections.length)} قسم · ${num((S.catalog?.shops || []).length)} محل</div></div></div>
+    <div class="who"><div class="addr" style="font-size:17px">منيوهات المحلات</div><div class="hello">${num(c.sections.length)} قسم · ${num((S.catalog?.shops || []).length)} محل</div></div></div>
     ${c.sections.map((s) => `<div class="shop" data-go="#/section/${s.id}">
       <div class="thumb"><img src="/img/cover-${s.icon}.jpg" alt="${esc(s.name)}" loading="lazy"></div>
       <div class="body"><div class="nm">${esc(s.name)}</div><div class="meta" style="margin-top:5px"><span>${num(s.count)} محل</span></div></div>${icon('chev', 18)}
