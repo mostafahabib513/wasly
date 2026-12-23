@@ -11,7 +11,7 @@ async function boot(){
   try{const m=await api('/api/me');S.me=m.user;}catch(e){S.me=null;}
   if(!S.me||S.me.role!=='admin'){document.body.innerHTML=`<div style="padding:40px 22px;max-width:420px;margin:0 auto">
     <h2>لوحة الإدارة</h2><p class="muted small">الدخول بحساب الأدمن.</p>
-    <div class="field"><label>الموبايل</label><input class="input" id="p" value="01000000000"></div>
+    <div class="field"><label>الموبايل</label><input class="input" id="p" inputmode="numeric" placeholder="01xxxxxxxxx"></div>
     <div class="field"><label>الباسورد</label><input class="input" id="w" type="password"></div>
     <button class="btn btn-primary" id="go">دخول</button></div>`;
     $('#go').onclick=async()=>{try{const r=await api('/api/auth/login',{method:'POST',body:{phone:$('#p').value.trim(),password:$('#w').value}});S.me=r.user;location.reload();}catch(e){toast(e.message);}};
@@ -30,10 +30,13 @@ function statCard(b,l){return `<div class="stat"><b>${num(b)}</b><span>${l}</spa
 function orderCard(o){
   const couriers=S.data.couriers;
   return `<div class="card">
-    <div class="row"><div><div style="font-weight:600">${esc(o.code)} · ${esc(o.shop_name)}</div>
-      <div class="tiny muted" style="margin-top:3px">${esc(o.customer_name)} · ${esc(o.address||'')}</div></div>
+    <div class="row"><div class="ordhead">
+      <img class="shopthumb" src="${o.shop_img||''}" alt="">
+      <div style="min-width:0"><div style="font-weight:600">${esc(o.code)} · ${esc(o.shop_name)}</div>
+      <div class="tiny muted" style="margin-top:3px">${esc(o.customer_name)} · ${esc(o.address||'')}</div></div></div>
       <div class="tag">${LABEL[o.status]||o.status}</div></div>
-    <div class="small" style="margin:10px 0">${o.items.map(i=>esc(i.name)+' ('+num(i.qty)+')').join(' · ')}</div>
+    ${o.items.length?`<div class="ordthumbs">${o.items.slice(0,5).map(i=>`<img src="${i.img||''}" alt="${esc(i.name)}">`).join('')}${o.items.length>5?`<span class="more">+${num(o.items.length-5)}</span>`:''}</div>`:''}
+    <div class="small" style="margin:8px 0">${o.items.map(i=>esc(i.name)+' ('+num(i.qty)+')').join(' · ')}</div>
     <div class="row small"><span class="muted">الإجمالي</span><b>${money(o.total)}</b></div>
     <div class="row ord-actions" style="margin-top:10px;gap:8px">
       ${!o.courier_id?`<select class="input" style="height:44px;flex:1" data-assign="${o.id}">
