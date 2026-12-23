@@ -49,7 +49,10 @@ function cycleTheme() {
 const themeIcon = () => icon((localStorage.getItem('wasly_theme') || 'auto') === 'light' ? 'sun' : (localStorage.getItem('wasly_theme') || 'auto') === 'dark' ? 'moon' : 'auto', 19);
 
 /* ---------- state ---------- */
-const S = { me: null, catalog: null, cart: JSON.parse(localStorage.getItem('wasly_cart') || '{}'), route: '#/home', data: {}, quote: null, fees: { delivery: 10, service: 2 } };
+const S = { me: null, catalog: null, cart: JSON.parse(localStorage.getItem('wasly_cart') || '{}'), route: '#/home', data: {}, quote: null, fees: { delivery: 10, service: 2.5, multi: 10, tiers: [{ max: 2, fee: 10 }, { max: 5, fee: 15 }, { max: 10, fee: 25 }, { max: 15, fee: 35 }], maxKm: 15 } };
+const feeForKm = (km) => { const k = Math.max(0, Number(km) || 0); const t = (S.fees.tiers || []).slice().sort((a, b) => Number(a.max) - Number(b.max)); for (const x of t) if (k <= Number(x.max)) return Number(x.fee); return null; };
+const shopFee = (s) => (s && s.delivery !== undefined && s.delivery !== null) ? Number(s.delivery) : feeForKm(s ? s.distance_km : 0);
+const feeText = (f) => (f === null || f === undefined) ? 'بره النطاق' : money(f);
 const saveCart = () => localStorage.setItem('wasly_cart', JSON.stringify(S.cart));
 const cartCount = () => Object.values(S.cart).reduce((a, arr) => a + arr.reduce((x, y) => x + y.qty, 0), 0);
 
@@ -179,7 +182,7 @@ function shopCard(s) {
     <div class="body">
       <div class="nm">${esc(s.name)} ${s.badge && s.open ? `<span class="badge">${esc(s.badge)}</span>` : ''}</div>
       <div class="meta" style="margin-top:5px">
-        <span>${num(s.minutes)} دقيقة</span><span>توصيل ${money(S.fees.delivery)}</span>
+        <span>${num(s.minutes)} دقيقة</span><span>توصيل ${feeText(shopFee(s))}</span>
         ${s.open ? '' : '<span class="badge closed">مقفول</span>'}
       </div>
     </div>${icon('chev', 18)}
@@ -298,14 +301,14 @@ function viewShop(id) {
   return `
   <div class="topbar"><button class="icon-btn" data-go="#/section/${shop.section_id}">${icon('back', 18)}</button>
     <div class="who"><div class="addr" style="font-size:17px">${esc(shop.name)}</div>
-      <div class="hello">${num(shop.minutes)} دقيقة · توصيل ${money(S.fees.delivery)} · ${num(shop.rating)} ★</div></div>
+      <div class="hello">${num(shop.minutes)} دقيقة · توصيل ${feeText(shopFee(shop))} · ${num(shop.rating)} ★</div></div>
     <button class="icon-btn" data-theme-toggle>${themeIcon()}</button>
   </div>
   <div class="cover">
     <img src="${shop.img || '/img/cover-' + (sec?.icon || 'market') + '.jpg'}" alt="${esc(shop.name)}">
     <div class="ov">
       <div class="n">${esc(shop.name)}</div>
-      <div class="m"><span>${shop.open ? 'مفتوح دلوقتي' : 'مقفول دلوقتي'}</span><span>${num(shop.rating)} ★</span><span>${num(shop.minutes)} دقيقة</span><span>توصيل ${money(S.fees.delivery)}</span></div>
+      <div class="m"><span>${shop.open ? 'مفتوح دلوقتي' : 'مقفول دلوقتي'}</span><span>${num(shop.rating)} ★</span><span>${num(shop.minutes)} دقيقة</span><span>توصيل ${feeText(shopFee(shop))}</span></div>
     </div>
   </div>
   <button class="reqbtn" data-act="req-open" data-shop="${shop.id}">${icon('plus', 17)} مش لاقي طلبك في ${esc(shop.name)}؟ اكتبه وإحنا نجيبهولك</button>
@@ -395,13 +398,15 @@ function cartLines() {
   const subtotal = lines.reduce((a, i) => a + i.price * i.qty, 0);
   const shops = [...new Set(lines.map((l) => l.shopId))];
   const multiFee = shops.length > 1 ? (Number(S.fees.multi) || 10) : 0;
-  return { shopId: ids[0], lines, subtotal, shops, multiFee };
+  const farKm = Math.max(0, ...shops.map((sid) => Number(((S.catalog?.shops || []).find((x) => String(x.id) === String(sid)) || {}).distance_km) || 0));
+  const baseDelivery = feeForKm(farKm);
+  return { shopId: ids[0], lines, subtotal, shops, multiFee, farKm, baseDelivery, outOfRange: baseDelivery === null };
 }
 function viewCart() {
-  const { shopId, lines, subtotal, shops, multiFee } = cartLines();
+  const { shopId, lines, subtotal, shops, multiFee, farKm, baseDelivery, outOfRange } = cartLines();
   if (!shopId || !lines.length) return `<div class="topbar"><button class="icon-btn" data-go="#/home">${icon('back', 18)}</button><div class="who"><div class="addr" style="font-size:17px">السلة</div></div></div>
     <div class="empty"><div class="big">السلة فاضية</div><div class="small">اختار محل وابدأ تضيف</div><div style="margin-top:16px"><button class="btn btn-primary" data-go="#/home">اتفرج على المحلات</button></div></div>`;
-  const delivery = S.fees.delivery, service = S.fees.service;
+  const delivery = baseDelivery ?? 0, service = S.fees.service;
   const total = subtotal + delivery + service + multiFee;
   const open = S.summaryOpen;
   return `
@@ -434,13 +439,14 @@ function viewCart() {
   </div>
   <div class="card">
     <div class="row small"><span class="muted">الأصناف</span><span>${money(subtotal)}</span></div>
-    <div class="row small" style="margin-top:8px"><span class="muted">التوصيل</span><span>${money(delivery)}</span></div>
+    <div class="row small" style="margin-top:8px"><span class="muted">التوصيل (${num(farKm)} كم)</span><span>${outOfRange ? 'بره النطاق' : money(delivery)}</span></div>
     <div class="row small" style="margin-top:8px"><span class="muted">خدمة التطبيق</span><span>${money(service)}</span></div>
     ${multiFee ? `<div class="row small" style="margin-top:8px"><span class="muted">زيادة أكتر من محل (${num(shops.length)} محلات)</span><span>${money(multiFee)}</span></div>` : ''}
     <div class="line"></div>
     <div class="row"><b>الإجمالي</b><b style="font-size:18px">${money(total)}</b></div>
   </div>
-  <div style="margin:0 18px"><button class="btn btn-primary" data-act="place">أكد الأوردر · كاش ${money(total)}</button></div>
+  ${outOfRange ? `<div class="card" style="border-color:var(--danger)"><div style="font-weight:600;color:var(--danger)">${icon('pin', 16)} في محل في سلتك بره نطاق التوصيل</div><div class="small muted" style="margin-top:6px">أقصى مسافة توصيل دلوقتي ${num(S.fees.maxKm)} كم. شيل الأصناف البعيدة أو اختار محل أقرب.</div></div>` : ''}
+  <div style="margin:0 18px"><button class="btn btn-primary" data-act="place" ${outOfRange ? 'disabled' : ''}>${outOfRange ? 'شيل المحل البعيد الأول' : 'أكد الأوردر · كاش ' + money(total)}</button></div>
   <div style="height:20px"></div>`;
 }
 function cartMenu() {
@@ -483,7 +489,7 @@ function reqCard(r) {
         <button class="btn btn-ghost btn-sm" data-act="req-cancel" data-id="${r.id}">إلغاء</button>
         <button class="btn btn-primary btn-sm" data-act="req-confirm" data-id="${r.id}">أكد الطلب</button></div></div>
       ${r.admin_note ? `<div class="small muted" style="margin-top:8px">ملاحظة المحل: ${esc(r.admin_note)}</div>` : ''}
-      <div class="tiny muted" style="margin-top:6px">بعد التأكيد: ${money(r.price)} + توصيل ${money(S.fees.delivery)} + خدمة ${money(S.fees.service)}</div>` : ''}
+      <div class="tiny muted" style="margin-top:6px">بعد التأكيد: ${money(r.price)} + توصيل ${money(feeForKm(0) ?? S.fees.delivery)} + خدمة ${money(S.fees.service)}</div>` : ''}
     ${st === 'rejected' ? `<div class="reqno">${icon('close', 15)} الطلب مش متاح${r.admin_note ? ' — ' + esc(r.admin_note) : ''}</div>` : ''}
     ${st === 'new' ? `<div class="small muted" style="margin-top:8px">مستني المحل يحدد السعر — هيوصلك إشعار أول ما يرد.</div>` : ''}
     ${st === 'cancelled' ? `<div class="small muted" style="margin-top:8px">إنت لغيت الطلب ده.</div>` : ''}
@@ -1070,6 +1076,8 @@ async function handleAct(act, d, e) {
     if (act === 'cart-menu') return cartMenu();
     if (act === 'place') {
       if (!S.locOk) return needLocation('order', () => handleAct('place', d));
+      const clx = cartLines();
+      if (clx.outOfRange) return toast('في محل في سلتك بره نطاق التوصيل (' + num(S.fees.maxKm) + ' كم)');
       const { shopId, lines } = cartLines();
       const address = $('#c-addr').value.trim();
       if (address.length < 6) return toast('اكتب العنوان بالتفصيل');
