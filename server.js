@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS plays (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id 
 try { db.exec('ALTER TABLE order_items ADD COLUMN img TEXT'); } catch (e) {}
 try { db.exec('ALTER TABLE users ADD COLUMN shop_id INTEGER'); } catch (e) {}
 try { db.exec('ALTER TABLE users ADD COLUMN photo TEXT'); } catch (e) {}
+try { db.exec('ALTER TABLE order_items ADD COLUMN note TEXT'); } catch (e) {}
 db.exec(`CREATE TABLE IF NOT EXISTS requests (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT UNIQUE, user_id INTEGER NOT NULL, shop_id INTEGER, text TEXT NOT NULL, qty INTEGER DEFAULT 1, img TEXT DEFAULT '', status TEXT DEFAULT 'new', price REAL, admin_note TEXT DEFAULT '', order_id INTEGER, created_at INTEGER, quoted_at INTEGER, decided_at INTEGER)`);
 const FEE_DEFAULTS = { delivery_fee: '10', service_fee: '2.5' };
 for (const [k, v] of Object.entries(FEE_DEFAULTS)) db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?,?)').run(k, v);
@@ -229,7 +230,7 @@ function orderView(o, withItems = true, viewer = null) {
   const live = allowLoc && courier && courier.lat && active;
   const km = live ? haversine({ lat: courier.lat, lng: courier.lng }, DEST) : null;
   const eta = live ? Math.max(1, Math.ceil((km / 20) * 60)) : null;
-  const items = withItems ? db.prepare("SELECT oi.name, oi.price, oi.qty, COALESCE(NULLIF(oi.img,''), i.img) AS img FROM order_items oi LEFT JOIN items i ON i.id = oi.item_id WHERE oi.order_id=?").all(o.id) : [];
+  const items = withItems ? db.prepare("SELECT oi.name, oi.price, oi.qty, COALESCE(NULLIF(oi.img,''), i.img) AS img, COALESCE(oi.note,'') AS note FROM order_items oi LEFT JOIN items i ON i.id = oi.item_id WHERE oi.order_id=?").all(o.id) : [];
   const customer = db.prepare('SELECT name, phone FROM users WHERE id=?').get(o.user_id);
   return {
     ...o, shop_name: shop ? shop.name : 'طلب خاص', shop_img: shop ? shop.img : '/img/cover-market.jpg', items,
@@ -256,7 +257,7 @@ app.post('/api/orders', (req, res) => {
     const unit = priceOf(dbItem, it.size, it.addons);
     const label = dbItem.name + (it.size ? ' · ' + it.size : '') + ((it.addons || []).length ? ' + ' + it.addons.join(' + ') : '');
     subtotal += unit * qty;
-    rows.push({ item: dbItem, qty, unit, label });
+    rows.push({ item: dbItem, qty, unit, label, note: String(it.note || '').slice(0, 140) });
   }
   if (!rows.length) return res.status(400).json({ error: 'مفيش أصناف صحيحة' });
 
@@ -268,7 +269,7 @@ app.post('/api/orders', (req, res) => {
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
     .run(code('W'), req.user.id, shop.id, 'new', subtotal, delivery, service, discount, total, String(address).trim(), String(notes || ''), 'cash', 'customer', 'none', now(), ptoken());
   const oid = Number(r.lastInsertRowid);
-  for (const { item, qty, unit, label } of rows) db.prepare('INSERT INTO order_items (order_id,item_id,name,price,qty,img) VALUES (?,?,?,?,?,?)').run(oid, item.id, label, unit, qty, item.img || '');
+  for (const { item, qty, unit, label, note } of rows) db.prepare('INSERT INTO order_items (order_id,item_id,name,price,qty,img,note) VALUES (?,?,?,?,?,?,?)').run(oid, item.id, label, unit, qty, item.img || '', note || '');
   res.json({ order: orderView(db.prepare('SELECT * FROM orders WHERE id=?').get(oid)) });
 });
 
