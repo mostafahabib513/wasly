@@ -81,9 +81,9 @@ function shopName(id) { const s = (S.catalog?.shops || []).find((x) => String(x.
 function cartBar() {
   const n = cartCount();
   if (!n) return '';
-  const shopId = Object.keys(S.cart)[0];
-  const total = (S.cart[shopId] || []).reduce((a, i) => a + i.price * i.qty, 0);
-  return `<div class="cartbar" data-go="#/cart"><div class="l">${icon('bag', 19)}<span class="cnt">${num(n)}</span><span>${esc(shopName(shopId))}</span></div><div class="r">${money(total)} ${icon('chev', 15)}</div></div>`;
+  const cl = cartLines();
+  const label = cl.shops.length > 1 ? num(cl.shops.length) + ' محلات' : esc(shopName(Object.keys(S.cart)[0]));
+  return `<div class="cartbar" data-go="#/cart"><div class="l">${icon('bag', 19)}<span class="cnt">${num(n)}</span><span>${label}</span></div><div class="r">${money(cl.subtotal)} ${icon('chev', 15)}</div></div>`;
 }
 function go(hash) { if (location.hash === hash) render(); else location.hash = hash; }
 addEventListener('hashchange', () => { S.route = location.hash || '#/home'; render(); });
@@ -367,7 +367,6 @@ function addToCart(shopId, item, st, lineTotal) {
   const unit = lineTotal / st.qty;
   const sig = item.id + '|' + st.size + '|' + [...st.addons].sort().join(',') + '|' + (st.note || '');
   if (!S.cart[shopId]) S.cart[shopId] = [];
-  if (Object.keys(S.cart).length > 1 || (Object.keys(S.cart)[0] && String(Object.keys(S.cart)[0]) !== String(shopId))) S.cart = { [shopId]: S.cart[shopId] || [] };
   const arr = S.cart[shopId];
   const found = arr.find((x) => x.sig === sig);
   if (found) found.qty += st.qty;
@@ -379,20 +378,24 @@ function addToCart(shopId, item, st, lineTotal) {
 
 /* ---------- cart / checkout (one screen) ---------- */
 function cartLines() {
-  const shopId = Object.keys(S.cart)[0];
-  const arr = shopId ? S.cart[shopId] : [];
-  return { shopId, lines: arr, subtotal: arr.reduce((a, i) => a + i.price * i.qty, 0) };
+  const ids = Object.keys(S.cart).filter((k) => (S.cart[k] || []).length);
+  const lines = [];
+  ids.forEach((sid) => (S.cart[sid] || []).forEach((l) => lines.push({ ...l, shopId: sid, shopName: shopName(sid) })));
+  const subtotal = lines.reduce((a, i) => a + i.price * i.qty, 0);
+  const shops = [...new Set(lines.map((l) => l.shopId))];
+  const multiFee = shops.length > 1 ? (Number(S.fees.multi) || 10) : 0;
+  return { shopId: ids[0], lines, subtotal, shops, multiFee };
 }
 function viewCart() {
-  const { shopId, lines, subtotal } = cartLines();
+  const { shopId, lines, subtotal, shops, multiFee } = cartLines();
   if (!shopId || !lines.length) return `<div class="topbar"><button class="icon-btn" data-go="#/home">${icon('back', 18)}</button><div class="who"><div class="addr" style="font-size:17px">السلة</div></div></div>
     <div class="empty"><div class="big">السلة فاضية</div><div class="small">اختار محل وابدأ تضيف</div><div style="margin-top:16px"><button class="btn btn-primary" data-go="#/home">اتفرج على المحلات</button></div></div>`;
   const delivery = S.fees.delivery, service = S.fees.service;
-  const total = subtotal + delivery + service;
+  const total = subtotal + delivery + service + multiFee;
   const open = S.summaryOpen;
   return `
-  <div class="topbar"><button class="icon-btn" data-go="#/shop/${shopId}">${icon('back', 18)}</button>
-    <div class="who"><div class="addr" style="font-size:17px">السلة</div><div class="hello">${esc(shopName(shopId))}</div></div>
+  <div class="topbar"><button class="icon-btn" data-go="#/home">${icon('back', 18)}</button>
+    <div class="who"><div class="addr" style="font-size:17px">السلة</div><div class="hello">${shops.length > 1 ? num(shops.length) + ' محلات في أوردر واحد' : esc(shopName(shopId))}</div></div>
     <button class="menu-btn" data-act="cart-menu">⋮</button></div>
   <div class="card">
     <div class="sumline" data-act="toggle-summary">
@@ -402,7 +405,7 @@ function viewCart() {
     </div>
     ${open ? `<div class="line"></div>${lines.map((l) => `<div class="cartline">
       <img src="${l.img || ''}" alt="">
-      <div class="b"><div class="n">${esc(l.name)}</div><div class="p">${money(l.price)} · الكمية ${num(l.qty)}</div>${l.note ? `<div class="tiny" style="color:var(--accent)">ملاحظة: ${esc(l.note)}</div>` : ''}</div>
+      <div class="b"><div class="n">${esc(l.name)}</div><div class="p">${money(l.price)} · الكمية ${num(l.qty)} · ${esc(l.shopName)}</div>${l.note ? `<div class="tiny" style="color:var(--accent)">ملاحظة: ${esc(l.note)}</div>` : ''}</div>
       <b style="font-size:13px">${money(l.price * l.qty)}</b></div>`).join('')}` : ''}
   </div>
   <div class="card">
@@ -422,6 +425,7 @@ function viewCart() {
     <div class="row small"><span class="muted">الأصناف</span><span>${money(subtotal)}</span></div>
     <div class="row small" style="margin-top:8px"><span class="muted">التوصيل</span><span>${money(delivery)}</span></div>
     <div class="row small" style="margin-top:8px"><span class="muted">خدمة التطبيق</span><span>${money(service)}</span></div>
+    ${multiFee ? `<div class="row small" style="margin-top:8px"><span class="muted">زيادة أكتر من محل (${num(shops.length)} محلات)</span><span>${money(multiFee)}</span></div>` : ''}
     <div class="line"></div>
     <div class="row"><b>الإجمالي</b><b style="font-size:18px">${money(total)}</b></div>
   </div>
@@ -596,6 +600,7 @@ function viewOrder(id) {
     <div class="row small"><span class="muted">الأصناف</span><span>${money(o.subtotal)}</span></div>
     <div class="row small" style="margin-top:6px"><span class="muted">التوصيل</span><span>${money(o.delivery_fee)}</span></div>
     <div class="row small" style="margin-top:6px"><span class="muted">خدمة التطبيق</span><span>${money(o.service_fee ?? 2.5)}</span></div>
+    ${o.multi_fee ? `<div class="row small" style="margin-top:6px"><span class="muted">زيادة أكتر من محل (${num(o.shops_count || 2)} محلات)</span><span>${money(o.multi_fee)}</span></div>` : ''}
     <div class="line"></div>
     <div class="row"><b>الإجمالي</b><b style="font-size:17px">${money(o.total)}</b></div>
     <div class="row small" style="margin-top:8px"><span class="muted">الدفع</span><span>كاش</span></div>
@@ -1051,7 +1056,7 @@ async function handleAct(act, d, e) {
       const { shopId, lines } = cartLines();
       const address = $('#c-addr').value.trim();
       if (address.length < 6) return toast('اكتب العنوان بالتفصيل');
-      const items = lines.map((l) => ({ id: l.id, qty: l.qty, size: l.size, addons: l.addons, note: l.note || '' }));
+      const items = lines.map((l) => ({ id: l.id, qty: l.qty, size: l.size, addons: l.addons, note: l.note || '', shopId: l.shopId }));
       const notes = ($('#c-notes')?.value || '').trim();
       const r = await api('/api/orders', { method: 'POST', body: { shopId, items, address, notes } });
       try { if (window.Notification && Notification.permission === 'default') await Notification.requestPermission(); } catch (e) {}
