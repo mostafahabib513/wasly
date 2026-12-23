@@ -174,8 +174,8 @@ function viewAuth() {
 const greeting = () => (new Date().getHours() < 12 ? 'صباح الخير' : 'مساء الخير');
 function shopCard(s) {
   const sec = (S.catalog?.sections || []).find((x) => x.id === s.section_id);
-  return `<div class="shop" data-go="#/shop/${s.id}">
-    <div class="thumb"><img src="${s.img || '/img/cover-' + (sec?.icon || 'market') + '.jpg'}" alt="${esc(s.name)}" loading="lazy"></div>
+  return `<div class="shop" data-go="#/shop/${s.id}" style="--sec:${secHue(sec?.icon)}">
+    <div class="thumb"><img src="${s.img || '/img/cover-' + (sec?.icon || 'market') + '.jpg'}" alt="${esc(s.name)}" loading="lazy"><span class="mini-ico">${icon(ICON_OF[sec?.icon] || 'market', 13)}</span></div>
     <div class="body">
       <div class="nm">${esc(s.name)} ${s.badge && s.open ? `<span class="badge">${esc(s.badge)}</span>` : ''}</div>
       <div class="meta" style="margin-top:5px">
@@ -264,17 +264,29 @@ function viewSections() {
   const c = S.catalog || { sections: [] };
   return `<div class="topbar"><button class="icon-btn" data-go="#/home">${icon('back', 18)}</button>
     <div class="who"><div class="addr" style="font-size:17px">منيوهات المحلات</div><div class="hello">${num(c.sections.length)} قسم · ${num((S.catalog?.shops || []).length)} محل</div></div></div>
-    ${c.sections.map((s) => `<div class="shop" data-go="#/section/${s.id}">
-      <div class="thumb"><img src="/img/cover-${s.icon}.jpg" alt="${esc(s.name)}" loading="lazy"></div>
+    ${c.sections.map((s) => `<div class="shop" data-go="#/section/${s.id}" style="--sec:${secHue(s.icon)}">
+      <div class="thumb"><img src="/img/cover-${s.icon}.jpg" alt="${esc(s.name)}" loading="lazy"><span class="mini-ico">${icon(ICON_OF[s.icon] || 'market', 13)}</span></div>
       <div class="body"><div class="nm">${esc(s.name)}</div><div class="meta" style="margin-top:5px"><span>${num(s.count)} محل</span></div></div>${icon('chev', 18)}
     </div>`).join('')}<div style="height:10px"></div>`;
 }
 function viewSection(id) {
   const sec = (S.catalog?.sections || []).find((s) => String(s.id) === String(id));
   if (!sec) return `<div class="empty"><div class="big">القسم مش موجود</div></div>`;
+  const h = secHue(sec.icon);
+  const icn = ICON_OF[sec.icon] || 'market';
+  const openCount = sec.shops.filter((x) => x.open).length;
   return `<div class="topbar"><button class="icon-btn" data-go="#/home">${icon('back', 18)}</button>
-    <div class="who"><div class="addr" style="font-size:17px"><span class="sec-dot" style="--sec:${secHue(sec.icon)}"></span>${esc(sec.name)}</div><div class="hello">${num(sec.count)} محل</div></div></div>
-    ${sec.shops.length ? sec.shops.map(shopCard).join('') : `<div class="empty"><div class="big">القسم ده فاضي</div><div class="small">المحلات هتتضاف قريب</div></div>`}
+    <div class="who"><div class="addr" style="font-size:17px">${esc(sec.name)}</div><div class="hello">${num(sec.count)} محل · ${num(openCount)} مفتوح دلوقتي</div></div></div>
+    <div class="sechead" style="--sec:${h}">
+      <div class="ico">${icon(icn, 27)}</div>
+      <div style="flex:1;min-width:0"><div class="t">${esc(sec.name.replace('قسم ', ''))}</div><div class="s">${num(sec.count)} محل جوه القسم ده</div></div>
+    </div>
+    ${sec.shops.length ? sec.shops.map(shopCard).join('') : `<div class="emptybox" style="--sec:${h}">
+      <div class="ico">${icon(icn, 30)}</div>
+      <div class="t">القسم ده لسه فاضي</div>
+      <div class="s">أصحاب المحلات يقدروا يضيفوا منتجاتهم هنا، وكل محل بيظهر لعملائه في القسم بتاعه.</div>
+      <button class="btn btn-primary btn-sm" data-go="#/account">${icon('plus', 16)} ضيف محلك في القسم ده</button>
+    </div>`}
     <div style="height:10px"></div>`;
 }
 
@@ -560,6 +572,12 @@ function viewOrder(id) {
   <div class="topbar"><button class="icon-btn" data-go="#/orders">${icon('back', 18)}</button>
     <div class="who"><div class="addr" style="font-size:17px">${esc(o.shop_name)}</div><div class="hello">${esc(o.code)} · ${money(o.total)}</div></div>
     <button class="icon-btn" data-act="reload">${icon('clock', 18)}</button></div>
+  <div class="ohero">
+    <div class="ico">${icon(done ? 'check' : 'tuktuk', 25)}</div>
+    <div style="flex:1;min-width:0"><div class="t">${ORDER_LABEL[o.status] || o.status}</div>
+      <div class="s">${done ? 'الأوردر اتقفل — شكراً ليك' : (o.eta || eta) ? 'هيوصل بعد ' + num(o.eta || eta) + ' دقيقة' : 'جاري التتبع'}</div></div>
+    <span class="chip">${esc(o.code)}</span>
+  </div>
   ${o.approval === 'pending' ? `<div class="card" style="border-color:var(--accent)">
     <h4>الأدمن طلب لك بالنيابة</h4>
     <div class="small muted" style="margin-bottom:12px">${o.items.map((i) => esc(i.name) + ' (' + num(i.qty) + ')').join(' · ')}</div>
