@@ -361,8 +361,9 @@ function viewCart() {
     <button class="menu-btn" data-act="cart-menu">⋮</button></div>
   <div class="card">
     <div class="sumline" data-act="toggle-summary">
-      <div><b>${num(lines.reduce((a, b) => a + b.qty, 0))} صنف</b> <span class="muted small">· ${esc(shopName(shopId))}</span></div>
-      <div style="display:flex;align-items:center;gap:6px"><b>${money(subtotal)}</b>${icon(open ? 'chev' : 'back', 15)}</div>
+      <div class="sumthumbs">${lines.slice(0, 3).map((l) => `<img src="${l.img || ''}" alt="">`).join('')}${lines.length > 3 ? `<span class="more">+${num(lines.length - 3)}</span>` : ''}</div>
+      <div class="sumbody"><b>${num(lines.reduce((a, b) => a + b.qty, 0))} صنف</b> <span class="muted small">· ${esc(shopName(shopId))}</span></div>
+      <div class="sumtot"><b>${money(subtotal)}</b>${icon(open ? 'chev' : 'back', 15)}</div>
     </div>
     ${open ? `<div class="line"></div>${lines.map((l) => `<div class="cartline">
       <img src="${l.img || ''}" alt="">
@@ -426,9 +427,12 @@ function viewOrders() {
   return `<div class="topbar"><div class="who"><div class="addr" style="font-size:19px">طلباتي</div><div class="hello">${num(list.length)} طلب</div></div>
     <button class="icon-btn" data-act="reload">${icon('clock', 18)}</button></div>
   ${list.length ? list.map((o) => `<div class="card" data-go="#/order/${o.id}" style="cursor:pointer">
-    <div class="row"><div><div style="font-weight:600">${esc(o.shop_name)}</div>
-      <div class="tiny muted" style="margin-top:3px">${esc(o.code)} · ${num(o.items.reduce((a, b) => a + b.qty, 0))} صنف · ${timeAgo(o.created_at)}</div></div>
-      <div style="text-align:left"><div class="tag">${ORDER_LABEL[o.status] || o.status}</div><div style="font-weight:700;margin-top:6px">${money(o.total)}</div></div></div>
+    <div class="row"><div class="ordhead">
+      <img class="shopthumb" src="${o.shop_img || ''}" alt="">
+      <div style="min-width:0"><div style="font-weight:600">${esc(o.shop_name)}</div>
+      <div class="tiny muted" style="margin-top:3px">${esc(o.code)} · ${num(o.items.reduce((a, b) => a + b.qty, 0))} صنف · ${timeAgo(o.created_at)}</div></div></div>
+      <div style="text-align:left;flex:none"><div class="tag">${ORDER_LABEL[o.status] || o.status}</div><div style="font-weight:700;margin-top:6px">${money(o.total)}</div></div></div>
+    ${o.items.length ? `<div class="ordthumbs">${o.items.slice(0, 4).map((i) => `<img src="${i.img || ''}" alt="${esc(i.name)}">`).join('')}${o.items.length > 4 ? `<span class="more">+${num(o.items.length - 4)}</span>` : ''}</div>` : ''}
   </div>`).join('') : `<div class="empty"><div class="big">مفيش طلبات لسه</div><div class="small">أول طلب من أي محل هيظهر هنا</div><div style="margin-top:16px"><button class="btn btn-primary" data-go="#/home">اطلب حاجة</button></div></div>`}
   <div style="height:10px"></div>`;
 }
@@ -777,7 +781,7 @@ async function handleAct(act, d, e) {
     if (act === 'reorder') {
       const last = S.data['last'];
       if (!last) return;
-      S.cart = { [last.shop_id]: last.items.map((i) => ({ sig: i.item_id + '|re', id: i.item_id, name: i.name, price: i.price, qty: i.qty, size: '', addons: [] })) };
+      S.cart = { [last.shop_id]: last.items.map((i) => ({ sig: i.item_id + '|re', id: i.item_id, img: i.img || '', name: i.name, price: i.price, qty: i.qty, size: '', addons: [] })) };
       saveCart(); go('#/cart');
       return;
     }
