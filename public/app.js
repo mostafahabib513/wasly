@@ -545,12 +545,10 @@ function viewCoins() {
     <div class="row small" style="padding:7px 0"><span>${icon('tuktuk', 16)} مشوار توكتوك</span><b><span dir="ltr">+${num(d.rates.toktok)}</span></b></div>
     <div class="row small" style="padding:7px 0"><span>${icon('game', 16)} اللعبة اليومية</span><b><span dir="ltr">+${num(d.rates.game)}</span></b></div>
   </div>
-  <div class="card" style="background:linear-gradient(140deg,var(--surface),var(--accent-soft))">
-    <div class="row" style="margin-bottom:6px"><h4 style="margin:0">جوائز آخر الشهر</h4>${icon('trophy', 18)}</div>
-    <div class="row small" style="padding:7px 0;border-bottom:1px solid var(--line)"><span><b>#1</b> المركز الأول</span><b>هدية + توصيل مجاني</b></div>
-    <div class="row small" style="padding:7px 0;border-bottom:1px solid var(--line)"><span><b>#2</b> المركز التاني</span><b>هدية</b></div>
-    <div class="row small" style="padding:7px 0"><span><b>#3</b> المركز التالت</span><b>هدية</b></div>
-    <div class="small muted" style="margin-top:8px">الترتيب بيتصفّر أول كل شهر — كل شهر فرصة جديدة تتصدّر.</div>
+  <div class="card" style="background:linear-gradient(140deg,var(--surface),var(--accent-soft));padding:13px 16px">
+    <div class="row"><h4 style="margin:0;font-size:14px">جوائز آخر الشهر</h4>${icon('trophy', 17)}</div>
+    <div class="small" style="margin-top:6px;line-height:1.6"><b>#1</b> هدية + توصيل مجاني · <b>#2</b> هدية · <b>#3</b> هدية</div>
+    <div class="tiny muted" style="margin-top:4px">الترتيب بيتصفّر أول كل شهر — فرصة جديدة تتصدّر.</div>
   </div>
   <div class="card grow">
     <div class="row" style="margin-bottom:10px"><h4 style="margin:0">السجل</h4><button class="pill" data-go="#/games">${icon('game', 15)} العب واكسب</button></div>
