@@ -101,17 +101,13 @@ if (!db.prepare('SELECT COUNT(*) c FROM sections').get().c) {
   });
 }
 
-// demo accounts + couriers
-if (!db.prepare('SELECT COUNT(*) c FROM users').get().c) {
+// demo couriers (opt-in only: needs a password from the environment, no credential in code)
+const DEMO_PASSWORD = process.env.WASLY_DEMO_PASSWORD || '';
+if (DEMO_PASSWORD && !db.prepare('SELECT COUNT(*) c FROM users').get().c) {
   const ins = db.prepare('INSERT INTO users (phone, name, password_hash, role, address, coins, online, lat, lng, loc_at) VALUES (?,?,?,?,?,?,?,?,?,?)');
-  ins.run('01000000000', 'مصطفي حبيب', hash('wasly1234'), 'admin', 'قها، القليوبية', 0, 0, 30.2836, 31.2036, now());
-  ins.run('01111111111', 'أحمد صابر', hash('wasly1234'), 'courier', '', 0, 1, 30.2851, 31.2011, now());
-  ins.run('01222222222', 'محمد عبد الله', hash('wasly1234'), 'courier', '', 0, 1, 30.2812, 31.2068, now());
-  ins.run('01333333333', 'محمود السيد', hash('wasly1234'), 'courier', '', 0, 0, 30.2799, 31.1993, now());
-  ins.run('01012345678', 'عميل تجريبي', hash('wasly1234'), 'customer', 'شارع السوق، قها', 0, 0, 30.2836, 31.2036, now());
-  if (process.env.WASLY_DEMO === '0') {
-    db.prepare("DELETE FROM users WHERE phone IN ('01111111111','01222222222','01333333333','01012345678')").run();
-  }
+  ins.run('01111111111', 'أحمد صابر', hash(DEMO_PASSWORD), 'courier', '', 0, 1, 30.2851, 31.2011, now());
+  ins.run('01222222222', 'محمد عبد الله', hash(DEMO_PASSWORD), 'courier', '', 0, 1, 30.2812, 31.2068, now());
+  ins.run('01333333333', 'محمود السيد', hash(DEMO_PASSWORD), 'courier', '', 0, 0, 30.2799, 31.1993, now());
 }
 
 // ---------- app ----------
@@ -144,12 +140,12 @@ const masked = (phone) => phone ? phone.slice(0, 3) + '*****' + phone.slice(-2) 
 // ----- auth -----
 const loginHits = new Map();
 app.post('/api/auth/signup', (req, res) => {
-  const { phone, password, name, role } = req.body || {};
+  const { phone, password, name } = req.body || {};
   if (!/^01\d{9}$/.test(String(phone || ''))) return res.status(400).json({ error: 'اكتب رقم موبايل مصري صحيح' });
   if (!password || String(password).length < 6) return res.status(400).json({ error: 'الباسورد 6 حروف على الأقل' });
   if (db.prepare('SELECT id FROM users WHERE phone=?').get(phone)) return res.status(409).json({ error: 'الرقم مسجل قبل كده' });
   const r = db.prepare('INSERT INTO users (phone, name, password_hash, role, created_at) VALUES (?,?,?,?,?)')
-    .run(String(phone), name || 'عميل', hash(password), role === 'courier' ? 'courier' : 'customer', now());
+    .run(String(phone), name || 'عميل', hash(password), 'customer', now());
   const token = crypto.randomBytes(24).toString('hex');
   db.prepare('INSERT INTO sessions (token, user_id, created_at) VALUES (?,?,?)').run(token, Number(r.lastInsertRowid), now());
   res.setHeader('Set-Cookie', `w_token=${token}; Path=/; Max-Age=31536000; SameSite=Lax`);
@@ -498,6 +494,24 @@ app.get('/api/games/today', (req, res) => {
   const counts = {};
   for (const r of rows) counts[r.game] = r.c;
   res.json({ counts, limit: 3, coins: req.user.coins, rates: COIN, cap: DISCOUNT_CAP });
+});
+
+// ----- first run: create the first admin -----
+// No credentials live in the code. The first admin is created once, from the app,
+// and only while no admin account exists.
+const adminCount = () => db.prepare("SELECT COUNT(*) c FROM users WHERE role='admin'").get().c;
+app.get('/api/setup/state', (req, res) => res.json({ needs_admin: adminCount() === 0 }));
+app.post('/api/setup/admin', (req, res) => {
+  if (adminCount() > 0) return res.status(409).json({ error: 'الإعداد خلص خلاص' });
+  const { phone, password, name, address } = req.body || {};
+  if (!/^01\d{9}$/.test(String(phone || ''))) return res.status(400).json({ error: 'اكتب رقم موبايل مصري صحيح' });
+  if (!password || String(password).length < 8) return res.status(400).json({ error: 'الباسورد 8 حروف على الأقل' });
+  const r = db.prepare('INSERT INTO users (phone, name, password_hash, role, address, created_at) VALUES (?,?,?,?,?,?)')
+    .run(String(phone), String(name || 'الإدارة'), hash(String(password)), 'admin', String(address || ''), now());
+  const token = crypto.randomBytes(24).toString('hex');
+  db.prepare('INSERT INTO sessions (token, user_id, created_at) VALUES (?,?,?)').run(token, Number(r.lastInsertRowid), now());
+  res.setHeader('Set-Cookie', `w_token=${token}; Path=/; Max-Age=31536000; SameSite=Lax`);
+  res.json({ user: publicUser(db.prepare('SELECT * FROM users WHERE id=?').get(Number(r.lastInsertRowid))) });
 });
 
 const BOOTED_AT = Date.now();
