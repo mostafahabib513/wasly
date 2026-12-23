@@ -175,15 +175,14 @@ const greeting = () => (new Date().getHours() < 12 ? 'صباح الخير' : 'م
 function shopCard(s) {
   const sec = (S.catalog?.sections || []).find((x) => x.id === s.section_id);
   return `<div class="shop" data-go="#/shop/${s.id}" style="--sec:${secHue(sec?.icon)}">
-    <div class="thumb"><img src="${s.img || '/img/cover-' + (sec?.icon || 'market') + '.jpg'}" alt="${esc(s.name)}" loading="lazy"><span class="mini-ico">${icon(ICON_OF[sec?.icon] || 'market', 13)}</span></div>
+    <div class="sico">${icon(ICON_OF[sec?.icon] || 'market', 21)}</div>
     <div class="body">
       <div class="nm">${esc(s.name)} ${s.badge && s.open ? `<span class="badge">${esc(s.badge)}</span>` : ''}</div>
       <div class="meta" style="margin-top:5px">
-        <span style="display:flex;align-items:center;gap:3px;color:var(--accent)">${icon('star', 13)}<b style="color:var(--text)">${num(s.rating)}</b></span>
-        <span>${num(s.minutes)} د</span><span>${money(S.fees.delivery)} توصيل</span><span>${num(s.distance_km)} كم</span>
+        <span>${num(s.minutes)} دقيقة</span><span>توصيل ${money(S.fees.delivery)}</span>
         ${s.open ? '' : '<span class="badge closed">مقفول</span>'}
       </div>
-    </div>
+    </div>${icon('chev', 18)}
   </div>`;
 }
 function activeOrder() { return (S.data['orders']?.orders || []).find((o) => ['new', 'accepted', 'picked', 'on_way'].includes(o.status)); }
