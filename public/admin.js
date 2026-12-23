@@ -46,6 +46,21 @@ function orderCard(o){
     </div>
   </div>`;
 }
+function reqCard(r){
+  const st=r.status;
+  return `<div class="card">
+    <div class="row" style="align-items:flex-start"><div><b>${esc(r.code)}</b> · ${esc(r.customer_name)} <span class="tiny muted">${esc(r.customer_phone||'')}</span></div>
+      <div class="tag">${esc(r.status_label)}</div></div>
+    <div class="row" style="margin-top:10px;gap:10px;align-items:flex-start">
+      ${r.img?`<img class="reqimg" src="${r.img}" alt="">`:''}
+      <div style="flex:1;min-width:0"><div style="line-height:1.6">${esc(r.text)}</div>
+        <div class="tiny muted" style="margin-top:4px">${esc(r.shop_name)} · الكمية ${num(r.qty)}</div></div></div>
+    <div class="fees" style="margin-top:10px">
+      <div><div class="tiny muted">السعر (ج)</div><input class="input" id="rqp-${r.id}" inputmode="decimal" value="${r.price?num(r.price):''}" placeholder="0"></div>
+      <button class="btn btn-primary btn-sm" data-do="quote" data-id="${r.id}">${st==='quoted'?'عدّل السعر':'حدد السعر'}</button>
+      <button class="btn btn-ghost btn-sm" data-do="reject" data-id="${r.id}">رفض</button>
+    </div></div>`;
+}
 function render(){
   const d=S.data; const orders=d.orders.filter(o=>S.tab==='new'?['new','awaiting_approval'].includes(o.status):S.tab==='active'?['accepted','picked','on_way'].includes(o.status):true);
   $('#app').innerHTML=`
@@ -70,15 +85,21 @@ function render(){
     <div class="tiny muted" style="margin-bottom:6px">أي حد بيعمل حساب بيبقى عميل. من هنا تحوّله مندوب أو إدارة.</div>
     <div class="fees">
       <div><div class="tiny muted" style="margin-bottom:4px">رقم الموبايل</div><input class="input" id="role-phone" inputmode="numeric" placeholder="01xxxxxxxxx"></div>
-      <div><div class="tiny muted" style="margin-bottom:4px">يبقى</div><select class="input" id="role-pick"><option value="courier">مندوب</option><option value="customer">عميل</option><option value="admin">إدارة</option></select></div>
+      <div><div class="tiny muted" style="margin-bottom:4px">يبقى</div><select class="input" id="role-pick"><option value="courier">مندوب</option><option value="owner">صاحب محل</option><option value="customer">عميل</option><option value="admin">إدارة</option></select></div>
+      <div><div class="tiny muted" style="margin-bottom:4px">المحل (لو صاحب محل)</div><select class="input" id="role-shop"><option value="">—</option>${S.catalog.shops.map(sh=>`<option value="${sh.id}">${esc(sh.name)}</option>`).join('')}</select></div>
       <button class="btn btn-primary btn-sm" data-do="save-role">تحويل</button>
     </div>
   </div>
+  ${(d.owners&&d.owners.length)?`<div class="card"><h4>أصحاب المحلات</h4>
+    ${d.owners.map(o=>`<div class="row small" style="padding:7px 0;border-bottom:1px solid var(--line)">
+      <span>${esc(o.name)} <span class="tiny muted">${esc(o.phone)}</span></span>
+      <span class="pill">${esc(o.shop_name||'—')}</span></div>`).join('')}</div>`:''}
   <div class="card"><h4>المناديب</h4>
     ${d.couriers.map(c=>`<div class="row small" style="padding:7px 0;border-bottom:1px solid var(--line)">
       <span>${esc(c.name)} <span class="tiny muted">${esc(c.phone)}</span></span>
       <span class="pill" style="color:${c.online?'var(--ok)':'var(--muted)'}">${c.online?'أونلاين':'أوفلاين'}</span></div>`).join('')}
   </div>
+  ${(d.requests&&d.requests.length)?`<div class="sec-title"><h3>طلبات محتاجة تسعير</h3><span class="small muted">${num(d.requests.length)}</span></div>`+d.requests.map(reqCard).join(''):''}
   <div class="sec-title"><h3>الطلبات</h3><span class="small muted">${num(orders.length)}</span></div>
   ${orders.length?orders.map(orderCard).join(''):'<div class="empty"><div class="big">مفيش طلبات هنا</div></div>'}
   ${S.form?formView():''}`;
@@ -96,6 +117,8 @@ function render(){
     if(a==='send-order'){sendOrder();}
     if(a==='save-fees'){saveFees();}
     if(a==='save-role'){saveRole();}
+    if(a==='quote'){quoteReq(t.dataset.id);}
+    if(a==='reject'){rejectReq(t.dataset.id);}
   };
 }
 function formView(){
@@ -115,11 +138,23 @@ function formView(){
     <button class="btn btn-primary btn-sm" style="flex:1" data-do="send-order">ابعت للعميل يوافق</button></div>
   </div></div>`;
 }
+async function quoteReq(id){
+  const toLatin=(v)=>String(v).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+  const v=toLatin($('#rqp-'+id).value||'').trim();
+  if(!(+v>0)) return toast('اكتب السعر');
+  try{ await api('/api/requests/'+id+'/quote',{method:'POST',body:{price:+v}}); await load(); render(); toast('اتبعت السعر للعميل'); }catch(e){toast(e.message);}
+}
+async function rejectReq(id){
+  const note=prompt('سبب الرفض (هيظهر للعميل)','مش متوفر دلوقتي');
+  if(note===null) return;
+  try{ await api('/api/requests/'+id+'/reject',{method:'POST',body:{note}}); await load(); render(); toast('الطلب اترفض'); }catch(e){toast(e.message);}
+}
 async function saveRole(){
   try{
-    const phone=$('#role-phone').value.trim(), role=$('#role-pick').value;
+    const phone=$('#role-phone').value.trim(), role=$('#role-pick').value, shopId=$('#role-shop').value;
     if(!/^01\d{9}$/.test(phone)) return toast('اكتب رقم موبايل صحيح');
-    await api('/api/admin/role',{method:'POST',body:{phone,role}});
+    if(role==='owner'&&!shopId) return toast('اختار محل صاحب المحل');
+    await api('/api/admin/role',{method:'POST',body:{phone,role,shopId:shopId?+shopId:null}});
     $('#role-phone').value='';
     toast('اتغيّرت الصلاحية');
   }catch(e){toast(e.message);}
@@ -141,5 +176,5 @@ async function sendOrder(){
   try{await api('/api/admin/orders',{method:'POST',body:{customerPhone:f.phone,shopId:f.shopId,items,address:f.address}});
     S.form=null;await load();render();toast('اتبعت للعميل يوافق');}catch(e){toast(e.message);}
 }
-setInterval(async()=>{if(S.me&&S.me.role==='admin'&&!S.form){try{await load();render();}catch(e){}}},5000);
+setInterval(async()=>{const a=document.activeElement;if(a&&(a.tagName==='INPUT'||a.tagName==='TEXTAREA'))return;if(S.me&&S.me.role==='admin'&&!S.form){try{await load();render();}catch(e){}}},5000);
 boot();
