@@ -311,7 +311,7 @@ function openItem(shopId, itemId) {
   if (!it) return;
   let opts = {};
   try { opts = JSON.parse(it.options || '{}'); } catch (e) {}
-  const st = { qty: 1, size: (opts.sizes || [])[0]?.name || '', addons: [] };
+  const st = { qty: 1, size: (opts.sizes || [])[0]?.name || '', addons: [], note: '' };
   const total = () => {
     let p = it.price;
     const sz = (opts.sizes || []).find((x) => x.name === st.size);
@@ -331,6 +331,7 @@ function openItem(shopId, itemId) {
     ${(opts.addons || []).length ? `<div class="small muted" style="margin-top:10px">إضافات</div><div class="chips" id="addons">
       ${opts.addons.map((a) => `<button class="chip" data-addon="${esc(a.name)}">${esc(a.name)}<span class="p">(${money(a.price)})</span></button>`).join('')}
     </div>` : ''}
+    <div class="field" style="margin-top:12px"><label>ملاحظة على الصنف (اختياري)</label><input class="input" id="i-note" maxlength="140" placeholder="مثال: من غير بصل / زيادة شطة"></div>
     <div class="sheet-qty" style="margin-top:14px">
       <button data-q="-1">−</button><b id="qty">${num(st.qty)}</b><button data-q="1">+</button>
     </div>
@@ -353,19 +354,19 @@ function openItem(shopId, itemId) {
       st.addons = st.addons.includes(n) ? st.addons.filter((x) => x !== n) : [...st.addons, n];
       ad.classList.toggle('on'); refresh(); return;
     }
-    if (e.target.id === 'addbtn') { addToCart(shopId, it, st, total()); wrap.remove(); }
+    if (e.target.id === 'addbtn') { st.note = ($('#i-note')?.value || '').trim(); addToCart(shopId, it, st, total()); wrap.remove(); }
     if (e.target === wrap) wrap.remove();
   });
 }
 function addToCart(shopId, item, st, lineTotal) {
   const unit = lineTotal / st.qty;
-  const sig = item.id + '|' + st.size + '|' + [...st.addons].sort().join(',');
+  const sig = item.id + '|' + st.size + '|' + [...st.addons].sort().join(',') + '|' + (st.note || '');
   if (!S.cart[shopId]) S.cart[shopId] = [];
   if (Object.keys(S.cart).length > 1 || (Object.keys(S.cart)[0] && String(Object.keys(S.cart)[0]) !== String(shopId))) S.cart = { [shopId]: S.cart[shopId] || [] };
   const arr = S.cart[shopId];
   const found = arr.find((x) => x.sig === sig);
   if (found) found.qty += st.qty;
-  else arr.push({ sig, id: item.id, img: item.img || '', name: item.name + (st.size ? ' · ' + st.size : '') + (st.addons.length ? ' + ' + st.addons.join(' + ') : ''), price: unit, qty: st.qty, size: st.size, addons: st.addons });
+  else arr.push({ sig, id: item.id, img: item.img || '', name: item.name + (st.size ? ' · ' + st.size : '') + (st.addons.length ? ' + ' + st.addons.join(' + ') : ''), price: unit, qty: st.qty, size: st.size, addons: st.addons, note: st.note || '' });
   saveCart();
   toast('اتضاف للسلة');
   render();
@@ -396,12 +397,13 @@ function viewCart() {
     </div>
     ${open ? `<div class="line"></div>${lines.map((l) => `<div class="cartline">
       <img src="${l.img || ''}" alt="">
-      <div class="b"><div class="n">${esc(l.name)}</div><div class="p">${money(l.price)} · الكمية ${num(l.qty)}</div></div>
+      <div class="b"><div class="n">${esc(l.name)}</div><div class="p">${money(l.price)} · الكمية ${num(l.qty)}</div>${l.note ? `<div class="tiny" style="color:var(--accent)">ملاحظة: ${esc(l.note)}</div>` : ''}</div>
       <b style="font-size:13px">${money(l.price * l.qty)}</b></div>`).join('')}` : ''}
   </div>
   <div class="card">
     <h4>التوصيل</h4>
     <div class="field"><label>العنوان</label><input class="input" id="c-addr" value="${esc(S.me?.address || '')}" placeholder="الشارع، العمارة، الدور، علامة مميزة"></div>
+    <div class="field"><label>ملاحظة على الطلب (اختياري)</label><input class="input" id="c-notes" maxlength="200" placeholder="مثال: الجرس بايظ، كلمني قبل ما توصل"></div>
     <div class="row" style="background:var(--surface-2);border-radius:14px;padding:12px">
       <div><div style="font-weight:600;font-size:13.5px">${esc(S.me?.phone || '')}</div><div class="tiny muted">هنكلمك على الرقم ده</div></div>
       ${icon('phone', 18)}
@@ -583,7 +585,7 @@ function viewOrder(id) {
     <div class="tiny muted" style="margin-bottom:10px">${new Date(o.created_at).toLocaleString('ar-EG-u-nu-latn', { dateStyle: 'full', timeStyle: 'short' })}</div>
     ${o.items.map((i) => `<div class="cartline">
       <img src="${i.img || ''}" alt="">
-      <div class="b"><div class="n">${esc(i.name)}</div><div class="p">${money(i.price)} · الكمية ${num(i.qty)}</div></div>
+      <div class="b"><div class="n">${esc(i.name)}</div><div class="p">${money(i.price)} · الكمية ${num(i.qty)}</div>${i.note ? `<div class="tiny" style="color:var(--accent)">${esc(i.note)}</div>` : ''}</div>
       <b style="font-size:13px">${money(i.price * i.qty)}</b></div>`).join('')}
     <div class="line"></div>
     <div class="row small"><span class="muted">الأصناف</span><span>${money(o.subtotal)}</span></div>
@@ -594,6 +596,7 @@ function viewOrder(id) {
     <div class="row small" style="margin-top:8px"><span class="muted">الدفع</span><span>كاش</span></div>
     <div class="line"></div>
     <div class="small muted">${esc(o.address)}</div>
+    ${o.notes ? `<div class="reqquote" style="margin-top:10px"><div><div class="tiny muted">ملاحظة الطلب</div><div class="small">${esc(o.notes)}</div></div></div>` : ''}
     <div class="row" style="margin-top:12px;gap:8px">
       <button class="btn btn-ghost btn-sm" style="flex:1" data-act="share-receipt" data-code="${esc(o.code)}">${icon('share', 16)} شارك الفاتورة</button>
       <button class="btn btn-primary btn-sm" style="flex:1" data-act="print-receipt" data-code="${esc(o.code)}">فاتورة PDF</button>
@@ -883,7 +886,8 @@ function ownerOrderCard(o) {
       <div class="tiny muted" style="margin-top:3px">${timeAgo(o.created_at)} · ${num(o.items.reduce((a, b) => a + b.qty, 0))} صنف</div></div></div>
       <div class="tag">${OSTAT[o.status] || o.status}</div></div>
     ${o.items.length ? `<div class="ordthumbs">${o.items.slice(0, 5).map((i) => `<img src="${i.img || ''}" alt="${esc(i.name)}">`).join('')}</div>` : ''}
-    <div class="small" style="margin:8px 0">${o.items.map((i) => esc(i.name) + ' (' + num(i.qty) + ')').join(' · ')}</div>
+    <div class="small" style="margin:8px 0">${o.items.map((i) => esc(i.name) + ' (' + num(i.qty) + ')' + (i.note ? ' — ' + esc(i.note) : '')).join(' · ')}</div>
+    ${o.notes ? `<div class="tiny" style="color:var(--accent);margin-bottom:6px">ملاحظة العميل: ${esc(o.notes)}</div>` : ''}
     <div class="row small"><span class="muted">${esc(o.address)}</span><b>${money(o.total)}</b></div>
     ${o.status === 'new' ? `<div class="row" style="margin-top:10px;gap:8px">
       <button class="btn btn-ghost btn-sm" style="flex:1" data-act="o-cancel" data-id="${o.id}">رفض</button>
@@ -943,6 +947,8 @@ function courierTaskCard(t) {
       <div class="tiny muted" style="margin-top:3px">${esc(t.customer_name)} · ${esc(t.address)}</div></div></div>
       <div class="tag">${OSTAT[t.status] || t.status}</div></div>
     ${t.items.length ? `<div class="ordthumbs">${t.items.slice(0, 5).map((i) => `<img src="${i.img || ''}" alt="${esc(i.name)}">`).join('')}</div>` : ''}
+    ${t.items.some((i) => i.note) ? `<div class="small" style="margin-top:6px">${t.items.filter((i) => i.note).map((i) => esc(i.name) + ': ' + esc(i.note)).join(' · ')}</div>` : ''}
+    ${t.notes ? `<div class="tiny" style="color:var(--accent);margin-top:4px">ملاحظة العميل: ${esc(t.notes)}</div>` : ''}
     <div class="row" style="margin-top:10px"><span class="pill">${money(t.total)} كاش</span>
       <a class="btn btn-ghost btn-sm" href="tel:${esc(t.customer_phone || '')}">${icon('phone', 15)} العميل</a></div>
     <button class="btn btn-primary btn-sm" style="margin-top:8px;width:100%" data-act="c-next" data-id="${t.id}" data-st="${next}">${label}</button>
@@ -1040,8 +1046,9 @@ async function handleAct(act, d, e) {
       const { shopId, lines } = cartLines();
       const address = $('#c-addr').value.trim();
       if (address.length < 6) return toast('اكتب العنوان بالتفصيل');
-      const items = lines.map((l) => ({ id: l.id, qty: l.qty, size: l.size, addons: l.addons }));
-      const r = await api('/api/orders', { method: 'POST', body: { shopId, items, address } });
+      const items = lines.map((l) => ({ id: l.id, qty: l.qty, size: l.size, addons: l.addons, note: l.note || '' }));
+      const notes = ($('#c-notes')?.value || '').trim();
+      const r = await api('/api/orders', { method: 'POST', body: { shopId, items, address, notes } });
       try { if (window.Notification && Notification.permission === 'default') await Notification.requestPermission(); } catch (e) {}
       S.cart = {}; saveCart();
       S.me = (await api('/api/me')).user;
