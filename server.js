@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS plays (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id 
 
 try { db.exec('ALTER TABLE order_items ADD COLUMN img TEXT'); } catch (e) {}
 try { db.exec('ALTER TABLE users ADD COLUMN shop_id INTEGER'); } catch (e) {}
+try { db.exec('ALTER TABLE users ADD COLUMN photo TEXT'); } catch (e) {}
 db.exec(`CREATE TABLE IF NOT EXISTS requests (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT UNIQUE, user_id INTEGER NOT NULL, shop_id INTEGER, text TEXT NOT NULL, qty INTEGER DEFAULT 1, img TEXT DEFAULT '', status TEXT DEFAULT 'new', price REAL, admin_note TEXT DEFAULT '', order_id INTEGER, created_at INTEGER, quoted_at INTEGER, decided_at INTEGER)`);
 const FEE_DEFAULTS = { delivery_fee: '10', service_fee: '2.5' };
 for (const [k, v] of Object.entries(FEE_DEFAULTS)) db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?,?)').run(k, v);
@@ -137,7 +138,7 @@ function need(req, res, roles) {
   if (roles && !roles.includes(req.user.role)) { res.status(403).json({ error: 'مش مسموح' }); return false; }
   return true;
 }
-const publicUser = (u) => ({ id: u.id, phone: u.phone, name: u.name, role: u.role, address: u.address, coins: u.coins, shop_id: u.shop_id || null });
+const publicUser = (u) => ({ id: u.id, phone: u.phone, name: u.name, role: u.role, address: u.address, coins: u.coins, shop_id: u.shop_id || null, photo: u.photo || '' });
 const masked = (phone) => phone ? phone.slice(0, 3) + '*****' + phone.slice(-2) : '';
 
 // ----- auth -----
@@ -180,6 +181,14 @@ app.post('/api/auth/logout', (req, res) => {
 });
 
 app.get('/api/me', (req, res) => res.json({ user: req.user ? publicUser(req.user) : null }));
+app.post('/api/me/photo', (req, res) => {
+  if (!need(req, res)) return;
+  const img = String((req.body || {}).img || '');
+  if (img && !/^data:image\/(jpeg|png|webp);base64,/.test(img)) return res.status(400).json({ error: 'الصورة مش مقروءة' });
+  if (img.length > 900000) return res.status(400).json({ error: 'الصورة كبيرة — جرّب صورة أصغر' });
+  db.prepare('UPDATE users SET photo=? WHERE id=?').run(img, req.user.id);
+  res.json({ ok: true, user: publicUser(db.prepare('SELECT * FROM users WHERE id=?').get(req.user.id)) });
+});
 app.post('/api/me/address', (req, res) => {
   if (!need(req, res)) return;
   db.prepare('UPDATE users SET address=? WHERE id=?').run(String(req.body.address || ''), req.user.id);
