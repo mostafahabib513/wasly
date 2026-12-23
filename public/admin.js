@@ -12,7 +12,7 @@ async function boot(){
   if(!S.me||S.me.role!=='admin'){document.body.innerHTML=`<div style="padding:40px 22px;max-width:420px;margin:0 auto">
     <h2>لوحة الإدارة</h2><p class="muted small">الدخول بحساب الأدمن.</p>
     <div class="field"><label>الموبايل</label><input class="input" id="p" value="01000000000"></div>
-    <div class="field"><label>الباسورد</label><input class="input" id="w" type="password" value="wasly1234"></div>
+    <div class="field"><label>الباسورد</label><input class="input" id="w" type="password"></div>
     <button class="btn btn-primary" id="go">دخول</button></div>`;
     $('#go').onclick=async()=>{try{const r=await api('/api/auth/login',{method:'POST',body:{phone:$('#p').value.trim(),password:$('#w').value}});S.me=r.user;location.reload();}catch(e){toast(e.message);}};
     return;}
