@@ -10,7 +10,7 @@ async function boot(){
   try{const m=await api('/api/me');S.me=m.user;}catch(e){S.me=null;}
   if(!S.me){document.body.innerHTML=`<div style="padding:40px 22px;max-width:420px;margin:0 auto"><h2>شاشة المندوب</h2>
     <div class="field"><label>الموبايل</label><input class="input" id="p" value="01111111111"></div>
-    <div class="field"><label>الباسورد</label><input class="input" id="w" type="password" value="wasly1234"></div>
+    <div class="field"><label>الباسورد</label><input class="input" id="w" type="password"></div>
     <button class="btn btn-primary" id="go">دخول</button></div>`;
     $('#go').onclick=async()=>{try{await api('/api/auth/login',{method:'POST',body:{phone:$('#p').value.trim(),password:$('#w').value}});location.reload();}catch(e){toast(e.message);}};return;}
   S.online=!!S.me.online; await load(); render(); startGPS();
