@@ -228,3 +228,11 @@ h1,h2,h3,h4,.addr,.nm,.sec-title h3,.btn,.seg button,.nav button span,.banner h4
 
 .gdot{width:8px;height:8px;border-radius:50%;background:var(--line);display:inline-block}
 .gdot.on{background:var(--brand)}
+
+/* full-height screens (coins / leaderboard) */
+.vpage{display:flex;flex-direction:column;min-height:calc(100dvh - 96px)}
+.vpage > .card.grow{flex:1 1 auto;display:flex;flex-direction:column}
+.fill-empty{flex:1 1 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:10px;padding:20px 6px;color:var(--muted)}
+.fill-empty .ic{width:56px;height:56px;border-radius:20px;background:var(--surface-3);display:grid;place-items:center;color:var(--muted)}
+.fill-empty b{color:var(--text);font-size:14px}
+.pin-bottom{margin-top:auto;padding-top:14px}
