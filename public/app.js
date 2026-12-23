@@ -76,7 +76,7 @@ function notify(title, body) {
 
 /* ---------- shell ---------- */
 function nav(route) {
-  const items = [['#/home', 'home', 'الرئيسية'], ['#/toktok', 'tuktuk', 'توكتوك'], ['#/games', 'game', 'ألعاب'], ['#/orders', 'orders', 'طلباتي'], ['#/coins', 'coins', 'كوينزي'], ['#/account', 'user', 'حسابي']];
+  const items = [['#/home', 'home', 'الرئيسية'], ['#/posts', 'feed', 'بوستات'], ['#/toktok', 'tuktuk', 'توكتوك'], ['#/games', 'game', 'ألعاب'], ['#/orders', 'orders', 'طلباتي'], ['#/coins', 'coins', 'كوينزي'], ['#/account', 'user', 'حسابي']];
   const active = (r) => r === route || (r === '#/orders' && route.startsWith('#/order')) || (r === '#/toktok' && route.startsWith('#/toktok'));
   return `<nav class="nav">${items.map(([r, ic, label]) => `<button data-go="${r}" class="${active(r) ? 'on' : ''}">${icon(ic, 21)}<span>${label}</span></button>`).join('')}</nav>`;
 }
@@ -113,6 +113,7 @@ function render() {
   else if (r.startsWith('#/shop/')) html = viewShop(r.split('/')[2]);
   else if (r.startsWith('#/section/')) html = viewSection(r.split('/')[2]);
   else if (r === '#/sections') html = viewSections();
+  else if (r === '#/posts') html = viewPosts();
   else if (r === '#/cart') html = viewCart();
   else if (r.startsWith('#/order/')) html = viewOrder(r.split('/')[2]);
   else if (r === '#/orders') html = viewOrders();
@@ -130,6 +131,171 @@ function render() {
   appEl.classList.toggle('vfull', r === '#/coins' || r === '#/leaderboard');
   afterRender(r);
 }
+
+/* ---------- posts (feed) ---------- */
+const REACT_EMOJI = { like: '👍', love: '❤️', haha: '😂', wow: '😮' };
+const leftText = (ms) => {
+  const h = Math.floor(ms / 3600000), m = Math.max(1, Math.floor((ms % 3600000) / 60000));
+  return h ? 'فاضل ' + num(h) + ' ساعة' : 'فاضل ' + num(m) + ' دقيقة';
+};
+function postCard(p) {
+  return `<div class="post" data-post="${p.id}">
+    <div class="ph">
+      ${avatarHTML({ name: p.author.name, photo: p.author.photo })}
+      <div class="pmeta"><div class="pn">${esc(p.author.name)}</div>
+        <div class="pt">${timeAgo(p.created_at)} · ${leftText(p.left_ms)}</div></div>
+      <button class="menu-btn" data-pact="menu" data-id="${p.id}">⋮</button>
+    </div>
+    ${p.body ? `<div class="pbody">${esc(p.body).replace(/\n/g, '<br>')}</div>` : ''}
+    ${p.img ? `<img class="pimg" src="${p.img}" alt="" loading="lazy">` : ''}
+    <div class="preacts">
+      ${Object.entries(REACT_EMOJI).map(([k, e]) => `<button class="react ${p.my_reaction === k ? 'on' : ''}" data-pact="react" data-id="${p.id}" data-k="${k}">${e}${p.counts[k] ? `<span>${num(p.counts[k])}</span>` : ''}</button>`).join('')}
+      <button class="react" data-pact="comments" data-id="${p.id}">💬${p.comments_count ? `<span>${num(p.comments_count)}</span>` : ''}</button>
+    </div>
+    <div class="pcomments" id="pc-${p.id}"></div>
+  </div>`;
+}
+function viewPosts() {
+  const f = S.feed;
+  const list = (f && f.list) || [];
+  const body = list.length
+    ? list.map(postCard).join('')
+    : f ? `<div class="emptybox" style="--sec:150"><div class="ico">${icon('feed', 30)}</div><div class="t">مفيش بوستات لسه</div><div class="s">كون أول واحد ينشر حاجة للناس في قها. البوست بيتمسح لوحده بعد ٢٤ ساعة.</div><button class="btn btn-primary btn-sm" data-pact="compose">${icon('plus', 16)} انشر بوست</button></div>`
+      : '<div class="skeleton" style="height:120px;margin:0 18px 12px"></div>'.repeat(2);
+  return `<div class="topbar"><button class="icon-btn" data-go="#/home">${icon('back', 18)}</button>
+    <div class="who"><div class="addr" style="font-size:17px">بوستات</div><div class="hello">بوستات الناس · بتتشال بعد ٢٤ ساعة</div></div>
+    <button class="icon-btn solid" data-pact="compose">${icon('plus', 18)}</button></div>
+    ${body}
+    ${f && f.more ? `<div style="margin:0 18px 16px"><button class="btn btn-ghost" data-pact="more">حمّل بوستات أقدم</button></div>` : ''}
+    <div style="height:12px"></div>`;
+}
+async function loadFeed(more) {
+  if (S.feedLoading) return;
+  S.feedLoading = true;
+  try {
+    const cur = S.feed;
+    const before = more && cur && cur.list.length ? cur.list[cur.list.length - 1].created_at : 0;
+    const d = await api('/api/posts?limit=6' + (before ? '&before=' + before : ''));
+    S.feed = { list: more ? [...(cur?.list || []), ...d.posts] : d.posts, more: d.more };
+  } catch (e) { toast(e.message); S.feed = S.feed || { list: [], more: false }; }
+  S.feedLoading = false;
+  if (S.route === '#/posts') render();
+}
+function softRender() { const y = window.scrollY; render(); window.scrollTo(0, y); }
+async function reactPost(id, kind) {
+  try {
+    const d = await api('/api/posts/' + id + '/react', { method: 'POST', body: { kind } });
+    const i = ((S.feed && S.feed.list) || []).findIndex((x) => x.id === id);
+    if (i >= 0) { S.feed.list[i] = d.post; softRender(); }
+  } catch (e) { toast(e.message); }
+}
+async function toggleComments(id) {
+  const box = document.getElementById('pc-' + id);
+  if (!box) return;
+  if (box.innerHTML.trim()) { box.innerHTML = ''; return; }
+  try {
+    const d = await api('/api/posts/' + id + '/comments');
+    box.innerHTML = `<div class="cmlist">${d.comments.map((c) => `<div class="cmrow"><b>${esc(c.author.name)}</b> ${esc(c.body)}</div>`).join('') || '<div class="tiny muted">مفيش تعليقات — اكتب أول واحد</div>'}</div>
+      <div class="cmadd"><input class="input" id="ci-${id}" maxlength="300" placeholder="اكتب تعليق…"><button class="btn btn-primary btn-sm" data-pact="send-comment" data-id="${id}">إرسال</button></div>`;
+  } catch (e) { toast(e.message); }
+}
+async function sendComment(id) {
+  const inp = document.getElementById('ci-' + id);
+  if (!inp || !inp.value.trim()) return;
+  try {
+    await api('/api/posts/' + id + '/comments', { method: 'POST', body: { body: inp.value.trim() } });
+    const p = ((S.feed && S.feed.list) || []).find((x) => x.id === id);
+    if (p) p.comments_count = (p.comments_count || 0) + 1;
+    const box = document.getElementById('pc-' + id);
+    if (box) box.innerHTML = '';
+    await toggleComments(id);
+    const r = document.querySelector(`[data-post="${id}"] .preacts`);
+    if (r && p) { const b = [...r.querySelectorAll('.react')].pop(); b.innerHTML = '💬<span>' + num(p.comments_count) + '</span>'; }
+  } catch (e) { toast(e.message); }
+}
+function openCompose() {
+  const wrap = document.createElement('div');
+  wrap.className = 'sheet-wrap';
+  wrap.id = 'compose';
+  wrap.innerHTML = `<div class="sheet"><div class="grab"></div><h3>بوست جديد</h3>
+    <textarea class="input" id="post-body" maxlength="1000" rows="5" placeholder="اكتب اللي في دماغك… (ممنوع أرقام تليفونات)"></textarea>
+    <div class="row" style="margin:6px 0 10px"><span class="tiny muted" id="post-count">٠ / ١٠٠٠</span></div>
+    <label class="upload">${icon('camera', 18)}<span id="post-fname">صورة (اختياري)</span><input type="file" accept="image/*" id="post-file" hidden></label>
+    <img id="post-prev" class="pimg hide" alt="">
+    <div class="row" style="gap:8px;margin-top:12px"><button class="btn btn-ghost" data-close>إلغاء</button><button class="btn btn-primary" id="post-send">انشر</button></div>
+  </div>`;
+  document.body.appendChild(wrap);
+  let imgData = '';
+  const ta = wrap.querySelector('#post-body');
+  ta.addEventListener('input', () => { wrap.querySelector('#post-count').textContent = num(ta.value.length) + ' / ١٠٠٠'; });
+  wrap.querySelector('#post-file').onchange = () => {
+    const file = wrap.querySelector('#post-file').files && wrap.querySelector('#post-file').files[0];
+    if (!file) return;
+    const im = new Image();
+    const url = URL.createObjectURL(file);
+    im.onload = () => {
+      const max = 900;
+      let w = im.width, h = im.height;
+      if (w > max || h > max) { const k = Math.min(max / w, max / h); w = Math.round(w * k); h = Math.round(h * k); }
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      c.getContext('2d').drawImage(im, 0, 0, w, h);
+      imgData = c.toDataURL('image/jpeg', 0.78);
+      URL.revokeObjectURL(url);
+      const prev = wrap.querySelector('#post-prev');
+      prev.src = imgData; prev.classList.remove('hide');
+      wrap.querySelector('#post-fname').textContent = 'اتحطت صورة';
+    };
+    im.src = url;
+  };
+  wrap.querySelector('#post-send').onclick = async () => {
+    const body = ta.value.trim();
+    if (!body && !imgData) return toast('اكتب حاجة أو حط صورة');
+    try {
+      await api('/api/posts', { method: 'POST', body: { body, img: imgData } });
+      wrap.remove();
+      S.feed = null;
+      loadFeed();
+      toast('اتنشر البوست');
+    } catch (e) { toast(e.message); }
+  };
+  wrap.addEventListener('click', (e) => { if (e.target.closest('[data-close]') || e.target === wrap) wrap.remove(); });
+}
+async function reportPost(id) {
+  if (!confirm('تبلّغ عن البوست ده؟')) return;
+  try { await api('/api/posts/' + id + '/report', { method: 'POST', body: { reason: 'بلاغ من المستخدم' } }); toast('وصلنا البلاغ — شكراً'); S.feed = null; loadFeed(); }
+  catch (e) { toast(e.message); }
+}
+async function blockUser(id) {
+  if (!confirm('تحظر صاحب البوست ده؟ مش هتشوف بوستاته تاني.')) return;
+  try { await api('/api/users/' + id + '/block', { method: 'POST', body: {} }); toast('اتحظر'); S.feed = null; loadFeed(); }
+  catch (e) { toast(e.message); }
+}
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-pact]');
+  if (!el) return;
+  e.preventDefault();
+  const a = el.dataset.pact, id = Number(el.dataset.id), k = el.dataset.k;
+  if (a === 'compose') return openCompose();
+  if (a === 'react') return reactPost(id, k);
+  if (a === 'comments') return toggleComments(id);
+  if (a === 'more') return loadFeed(true);
+  if (a === 'report') return reportPost(id);
+  if (a === 'block') return blockUser(id);
+  if (a === 'send-comment') return sendComment(id);
+  if (a === 'menu') {
+    const p = ((S.feed && S.feed.list) || []).find((x) => x.id === id);
+    const wrap = document.createElement('div');
+    wrap.className = 'sheet-wrap';
+    wrap.innerHTML = `<div class="sheet"><div class="grab"></div><h3>خيارات البوست</h3>
+      <button class="btn btn-ghost" style="margin-bottom:8px" data-pact="report" data-id="${id}">${icon('shield', 17)} إبلاغ عن البوست</button>
+      <button class="btn btn-ghost" style="color:var(--danger);margin-bottom:8px" data-pact="block" data-id="${p ? p.author.id : 0}">${icon('close', 17)} حظر صاحب البوست</button>
+      <button class="btn btn-primary" data-close>إغلاق</button></div>`;
+    document.body.appendChild(wrap);
+    wrap.addEventListener('click', (ev) => { if (ev.target.closest('[data-close]') || ev.target === wrap) wrap.remove(); });
+  }
+});
+
 document.addEventListener('click', (e) => {
   const g = e.target.closest('[data-go]');
   if (g) { e.preventDefault(); go(g.dataset.go); return; }
@@ -1331,6 +1497,7 @@ function updateTrack(o) {
 }
 function afterRender(r) {
   clearInterval(POLL);
+  if (r === '#/posts' && !S.feed && !S.feedLoading) loadFeed();
   const ph = $('#ac-photo');
   if (ph) ph.onchange = () => {
     const file = ph.files && ph.files[0];
