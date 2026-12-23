@@ -81,6 +81,7 @@ addEventListener('hashchange', () => { S.route = location.hash || '#/home'; rend
 async function boot() {
   S.route = location.hash || '#/home';
   try { S.me = (await api('/api/me')).user; } catch (e) { S.me = null; }
+  try { S.setup = await api('/api/setup/state'); } catch (e) { S.setup = { needs_admin: false }; }
   if (S.me) { try { S.catalog = await api('/api/catalog'); } catch (e) {} }
   try { S.fees = await api('/api/fees'); } catch (e) {}
   render();
@@ -88,7 +89,7 @@ async function boot() {
 function render() {
   const r = S.route;
   let html = '';
-  if (!S.me) html = viewAuth();
+  if (!S.me) html = (S.setup && S.setup.needs_admin) ? viewSetup() : viewAuth();
   else if (r.startsWith('#/shop/')) html = viewShop(r.split('/')[2]);
   else if (r.startsWith('#/section/')) html = viewSection(r.split('/')[2]);
   else if (r === '#/sections') html = viewSections();
@@ -117,6 +118,22 @@ document.addEventListener('click', (e) => {
   if (a) { e.preventDefault(); handleAct(a.dataset.act, a.dataset, e); }
 });
 
+/* ---------- first run ---------- */
+function viewSetup() {
+  return `<div style="padding:38px 22px">
+    <div style="width:64px;height:64px;border-radius:20px;background:var(--brand);color:var(--brand-ink);display:grid;place-items:center;font-weight:700;font-size:26px;margin-bottom:18px">و</div>
+    <h1 style="margin:0 0 6px;font-size:26px">إعداد أول مرة</h1>
+    <p class="muted" style="margin:0 0 22px;font-size:14px">اعمل حساب الإدارة بتاعك. الحساب ده بيتعمل مرة واحدة بس، وبعده الشاشة دي بتتقفل لوحدها.</p>
+    <div class="card" style="margin:0">
+      <div class="field"><label>اسمك</label><input class="input" id="s-name" placeholder="الاسم"></div>
+      <div class="field"><label>رقم الموبايل</label><input class="input" id="s-phone" inputmode="numeric" placeholder="01xxxxxxxxx"></div>
+      <div class="field"><label>الباسورد</label><input class="input" id="s-pass" type="password" placeholder="8 حروف على الأقل"></div>
+      <div class="field"><label>باسورد تاني للتأكيد</label><input class="input" id="s-pass2" type="password" placeholder="نفس الباسورد"></div>
+      <button class="btn btn-primary" data-act="setup">اعمل حساب الإدارة</button>
+    </div>
+  </div>`;
+}
+
 /* ---------- auth ---------- */
 function viewAuth() {
   return `<div style="padding:38px 22px">
@@ -128,8 +145,8 @@ function viewAuth() {
         <button class="on" data-act="authtab" data-tab="login">دخول</button>
         <button data-act="authtab" data-tab="signup">حساب جديد</button>
       </div>
-      <div class="field"><label>رقم الموبايل</label><input class="input" id="a-phone" inputmode="numeric" placeholder="01xxxxxxxxx" value="01012345678"></div>
-      <div class="field"><label>الباسورد</label><input class="input" id="a-pass" type="password" placeholder="6 حروف على الأقل" value="wasly1234"></div>
+      <div class="field"><label>رقم الموبايل</label><input class="input" id="a-phone" inputmode="numeric" placeholder="01xxxxxxxxx"></div>
+      <div class="field"><label>الباسورد</label><input class="input" id="a-pass" type="password" placeholder="6 حروف على الأقل"></div>
       <div class="field hide" id="a-name-wrap"><label>اسمك</label><input class="input" id="a-name" placeholder="الاسم"></div>
       <button class="btn btn-primary" data-act="auth">دخول</button>
     </div>
@@ -719,6 +736,17 @@ async function handleAct(act, d, e) {
       document.querySelectorAll('#authtabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === d.tab));
       $('#a-name-wrap').classList.toggle('hide', d.tab !== 'signup');
       $('.card .btn-primary').textContent = d.tab === 'signup' ? 'إنشاء الحساب' : 'دخول';
+      return;
+    }
+    if (act === 'setup') {
+      const p1 = $('#s-pass').value, p2 = $('#s-pass2').value;
+      if (p1.length < 8) return toast('الباسورد 8 حروف على الأقل');
+      if (p1 !== p2) return toast('الباسوردين مش زي بعض');
+      const body = { name: $('#s-name').value.trim() || 'الإدارة', phone: $('#s-phone').value.trim(), password: p1 };
+      S.me = (await api('/api/setup/admin', { method: 'POST', body })).user;
+      S.setup = { needs_admin: false };
+      S.catalog = await api('/api/catalog');
+      go('#/home');
       return;
     }
     if (act === 'auth') {
