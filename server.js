@@ -212,6 +212,109 @@ app.post('/api/me/address', (req, res) => {
   res.json({ ok: true });
 });
 
+// ----- posts (feed, 24h auto-expire) -----
+db.exec(`CREATE TABLE IF NOT EXISTS posts (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, body TEXT DEFAULT '', img TEXT DEFAULT '', created_at INTEGER);
+CREATE TABLE IF NOT EXISTS post_likes (post_id INTEGER, user_id INTEGER, kind TEXT, created_at INTEGER, PRIMARY KEY(post_id,user_id));
+CREATE TABLE IF NOT EXISTS post_comments (id INTEGER PRIMARY KEY AUTOINCREMENT, post_id INTEGER, user_id INTEGER, body TEXT, created_at INTEGER);
+CREATE TABLE IF NOT EXISTS reports (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT, target_id INTEGER, user_id INTEGER, reason TEXT, created_at INTEGER);
+CREATE TABLE IF NOT EXISTS blocks (blocker_id INTEGER, blocked_id INTEGER, created_at INTEGER, PRIMARY KEY(blocker_id,blocked_id));`);
+const POST_TTL = 24 * 60 * 60 * 1000;
+const REACTS = ['like', 'love', 'haha', 'wow'];
+const noPhone = (t) => String(t || '').replace(/(\+?2?0?1\d{9})/g, '•••••');
+function purgePosts() {
+  const cut = now() - POST_TTL;
+  const dead = db.prepare('SELECT id FROM posts WHERE created_at < ?').all(cut).map((r) => r.id);
+  for (const id of dead) {
+    db.prepare('DELETE FROM post_comments WHERE post_id=?').run(id);
+    db.prepare('DELETE FROM post_likes WHERE post_id=?').run(id);
+    db.prepare('DELETE FROM posts WHERE id=?').run(id);
+  }
+  return dead.length;
+}
+setInterval(() => { try { purgePosts(); } catch (e) {} }, 10 * 60 * 1000);
+const postAuthor = (id) => { const u = db.prepare('SELECT id,name,photo FROM users WHERE id=?').get(id); return { id, name: (u && u.name) || 'مستخدم', photo: (u && u.photo) || '' }; };
+function postView(p, me) {
+  const counts = {}; REACTS.forEach((k) => (counts[k] = 0));
+  db.prepare('SELECT kind, COUNT(*) c FROM post_likes WHERE post_id=? GROUP BY kind').all(p.id).forEach((r) => { if (counts[r.kind] !== undefined) counts[r.kind] = r.c; });
+  const mine = db.prepare('SELECT kind FROM post_likes WHERE post_id=? AND user_id=?').get(p.id, me);
+  const cc = db.prepare('SELECT COUNT(*) c FROM post_comments WHERE post_id=?').get(p.id).c;
+  return { id: p.id, body: p.body, img: p.img, created_at: p.created_at, left_ms: Math.max(0, p.created_at + POST_TTL - now()), mine: p.user_id === me, author: postAuthor(p.user_id), counts, my_reaction: mine ? mine.kind : null, comments_count: cc };
+}
+const hiddenIds = (me) => {
+  const a = db.prepare('SELECT blocked_id id FROM blocks WHERE blocker_id=?').all(me).map((r) => r.id);
+  const b = db.prepare('SELECT blocker_id id FROM blocks WHERE blocked_id=?').all(me).map((r) => r.id);
+  return new Set([...a, ...b]);
+};
+app.get('/api/posts', (req, res) => {
+  if (!need(req, res)) return;
+  purgePosts();
+  const limit = Math.min(10, Math.max(1, Number(req.query.limit) || 6));
+  const before = Number(req.query.before) || 0;
+  const hide = hiddenIds(req.user.id);
+  const rows = before
+    ? db.prepare('SELECT * FROM posts WHERE created_at < ? AND created_at > ? ORDER BY created_at DESC LIMIT 40').all(before, now() - POST_TTL)
+    : db.prepare('SELECT * FROM posts WHERE created_at > ? ORDER BY created_at DESC LIMIT 40').all(now() - POST_TTL);
+  const list = rows.filter((p) => !hide.has(p.user_id)).slice(0, limit).map((p) => postView(p, req.user.id));
+  res.json({ posts: list, more: rows.filter((p) => !hide.has(p.user_id)).length > limit });
+});
+app.post('/api/posts', (req, res) => {
+  if (!need(req, res)) return;
+  const b = req.body || {};
+  const body = noPhone(String(b.body || '').trim()).slice(0, 1000);
+  const img = String(b.img || '');
+  if (!body && !img) return res.status(400).json({ error: 'اكتب حاجة أو حط صورة' });
+  if (img && !/^data:image\/(jpeg|png|webp);base64,/.test(img)) return res.status(400).json({ error: 'الصورة مش مقروءة' });
+  if (img.length > 1200000) return res.status(400).json({ error: 'الصورة كبيرة — جرّب صورة أصغر' });
+  const mine = db.prepare('SELECT COUNT(*) c FROM posts WHERE user_id=? AND created_at > ?').get(req.user.id, now() - 60 * 1000).c;
+  if (mine >= 3) return res.status(429).json({ error: 'استنى شوية قبل ما تنشر تاني' });
+  const r = db.prepare('INSERT INTO posts (user_id, body, img, created_at) VALUES (?,?,?,?)').run(req.user.id, body, img, now());
+  res.json({ post: postView(db.prepare('SELECT * FROM posts WHERE id=?').get(Number(r.lastInsertRowid)), req.user.id) });
+});
+app.post('/api/posts/:id/react', (req, res) => {
+  if (!need(req, res)) return;
+  const id = Number(req.params.id);
+  const kind = String((req.body || {}).kind || 'like');
+  if (!REACTS.includes(kind)) return res.status(400).json({ error: 'تفاعل غير معروف' });
+  const p = db.prepare('SELECT * FROM posts WHERE id=?').get(id);
+  if (!p) return res.status(404).json({ error: 'البوست مش موجود' });
+  const cur = db.prepare('SELECT kind FROM post_likes WHERE post_id=? AND user_id=?').get(id, req.user.id);
+  if (cur && cur.kind === kind) db.prepare('DELETE FROM post_likes WHERE post_id=? AND user_id=?').run(id, req.user.id);
+  else db.prepare('INSERT INTO post_likes (post_id,user_id,kind,created_at) VALUES (?,?,?,?) ON CONFLICT(post_id,user_id) DO UPDATE SET kind=excluded.kind').run(id, req.user.id, kind, now());
+  res.json({ post: postView(p, req.user.id) });
+});
+app.get('/api/posts/:id/comments', (req, res) => {
+  if (!need(req, res)) return;
+  const id = Number(req.params.id);
+  const rows = db.prepare('SELECT * FROM post_comments WHERE post_id=? ORDER BY created_at ASC LIMIT 100').all(id);
+  res.json({ comments: rows.map((c) => ({ id: c.id, body: c.body, created_at: c.created_at, mine: c.user_id === req.user.id, author: postAuthor(c.user_id) })) });
+});
+app.post('/api/posts/:id/comments', (req, res) => {
+  if (!need(req, res)) return;
+  const id = Number(req.params.id);
+  const body = noPhone(String((req.body || {}).body || '').trim()).slice(0, 300);
+  if (!body) return res.status(400).json({ error: 'اكتب تعليق' });
+  if (!db.prepare('SELECT id FROM posts WHERE id=?').get(id)) return res.status(404).json({ error: 'البوست مش موجود' });
+  db.prepare('INSERT INTO post_comments (post_id,user_id,body,created_at) VALUES (?,?,?,?)').run(id, req.user.id, body, now());
+  res.json({ ok: true });
+});
+app.post('/api/posts/:id/report', (req, res) => {
+  if (!need(req, res)) return;
+  const id = Number(req.params.id);
+  const reason = String((req.body || {}).reason || '').slice(0, 200);
+  db.prepare('INSERT INTO reports (kind,target_id,user_id,reason,created_at) VALUES (?,?,?,?,?)').run('post', id, req.user.id, reason, now());
+  db.prepare('DELETE FROM posts WHERE id=? AND user_id=?').run(id, req.user.id);
+  res.json({ ok: true });
+});
+app.post('/api/users/:id/block', (req, res) => {
+  if (!need(req, res)) return;
+  const id = Number(req.params.id);
+  if (!id || id === req.user.id) return res.status(400).json({ error: 'مش ممكن' });
+  const cur = db.prepare('SELECT 1 FROM blocks WHERE blocker_id=? AND blocked_id=?').get(req.user.id, id);
+  if (cur) db.prepare('DELETE FROM blocks WHERE blocker_id=? AND blocked_id=?').run(req.user.id, id);
+  else db.prepare('INSERT INTO blocks (blocker_id,blocked_id,created_at) VALUES (?,?,?)').run(req.user.id, id, now());
+  res.json({ blocked: !cur });
+});
+
 // ----- catalog -----
 app.get('/api/catalog', (req, res) => {
   const sections = db.prepare('SELECT * FROM sections ORDER BY sort').all();
