@@ -244,3 +244,17 @@ h1,h2,h3,h4,.addr,.nm,.sec-title h3,.btn,.seg button,.nav button span,.banner h4
 
 .prize-rows{flex:1 1 auto;display:flex;flex-direction:column;justify-content:space-evenly;min-height:96px}
 .pin-bottom .btn{background:var(--brand);color:var(--brand-ink);border-color:transparent}
+
+/* item photos in summaries, lists and receipts */
+.sumthumbs{display:flex;align-items:center;flex:none}
+.sumthumbs img{width:38px;height:38px;border-radius:12px;object-fit:cover;background:var(--surface-3);border:2px solid var(--surface);margin-inline-start:-12px}
+.sumthumbs img:first-child{margin-inline-start:0}
+.sumthumbs .more{font-size:11px;color:var(--muted);margin-inline-start:6px}
+.sumline .sumbody{flex:1;min-width:0;margin-inline-start:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sumline .sumtot{display:flex;align-items:center;gap:6px;flex:none}
+.ordhead{display:flex;align-items:center;gap:10px;min-width:0}
+.shopthumb{width:46px;height:46px;border-radius:14px;object-fit:cover;background:var(--surface-3);flex:none}
+.ordthumbs{display:flex;align-items:center;margin-top:10px}
+.ordthumbs img{width:42px;height:42px;border-radius:12px;object-fit:cover;background:var(--surface-3);border:2px solid var(--surface);margin-inline-start:-10px}
+.ordthumbs img:first-child{margin-inline-start:0}
+.ordthumbs .more{font-size:11px;color:var(--muted);margin-inline-start:8px}
