@@ -63,6 +63,14 @@ function render(){
       <button class="btn btn-primary btn-sm" data-do="save-fees">حفظ</button>
     </div>
   </div>
+  <div class="card"><h4>صلاحيات الحسابات</h4>
+    <div class="tiny muted" style="margin-bottom:6px">أي حد بيعمل حساب بيبقى عميل. من هنا تحوّله مندوب أو إدارة.</div>
+    <div class="fees">
+      <div><div class="tiny muted" style="margin-bottom:4px">رقم الموبايل</div><input class="input" id="role-phone" inputmode="numeric" placeholder="01xxxxxxxxx"></div>
+      <div><div class="tiny muted" style="margin-bottom:4px">يبقى</div><select class="input" id="role-pick"><option value="courier">مندوب</option><option value="customer">عميل</option><option value="admin">إدارة</option></select></div>
+      <button class="btn btn-primary btn-sm" data-do="save-role">تحويل</button>
+    </div>
+  </div>
   <div class="card"><h4>المناديب</h4>
     ${d.couriers.map(c=>`<div class="row small" style="padding:7px 0;border-bottom:1px solid var(--line)">
       <span>${esc(c.name)} <span class="tiny muted">${esc(c.phone)}</span></span>
@@ -84,6 +92,7 @@ function render(){
     if(a==='del-item'){const id=t.dataset.id;S.form.items[id]=(S.form.items[id]||0)-1;if(S.form.items[id]<=0)delete S.form.items[id];render();}
     if(a==='send-order'){sendOrder();}
     if(a==='save-fees'){saveFees();}
+    if(a==='save-role'){saveRole();}
   };
 }
 function formView(){
@@ -102,6 +111,15 @@ function formView(){
     <div class="row" style="gap:8px"><button class="btn btn-ghost btn-sm" style="flex:1" data-do="close-form">إلغاء</button>
     <button class="btn btn-primary btn-sm" style="flex:1" data-do="send-order">ابعت للعميل يوافق</button></div>
   </div></div>`;
+}
+async function saveRole(){
+  try{
+    const phone=$('#role-phone').value.trim(), role=$('#role-pick').value;
+    if(!/^01\d{9}$/.test(phone)) return toast('اكتب رقم موبايل صحيح');
+    await api('/api/admin/role',{method:'POST',body:{phone,role}});
+    $('#role-phone').value='';
+    toast('اتغيّرت الصلاحية');
+  }catch(e){toast(e.message);}
 }
 async function saveFees(){
   const toLatin=(v)=>String(v).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));
