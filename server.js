@@ -731,3 +731,5 @@ app.get('/courier', (req, res) => res.sendFile(path.join(__dirname, 'public', 'c
 app.get('*', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
 
 app.listen(PORT, () => console.log('Wasly on ' + PORT));
+
+// deploy marker (storage test) 1798019394
