@@ -230,7 +230,11 @@ h1,h2,h3,h4,.addr,.nm,.sec-title h3,.btn,.seg button,.nav button span,.banner h4
 .gdot.on{background:var(--brand)}
 
 /* full-height screens (coins / leaderboard) */
-.vpage{display:flex;flex-direction:column;min-height:calc(100dvh - 96px)}
+.vpage{display:flex;flex-direction:column;min-height:calc(100dvh - 71px)}
+#app.vfull{padding-bottom:0}
+#app.vfull.has-cart{padding-bottom:0}
+#app.vfull.has-cart .vpage{min-height:calc(100dvh - 176px)}
+#app.vfull .vpage > .card:last-child{margin-bottom:0}
 .vpage > .card.grow{flex:1 1 auto;display:flex;flex-direction:column}
 .fill-empty{flex:1 1 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:10px;padding:20px 6px;color:var(--muted)}
 .fill-empty .ic{width:56px;height:56px;border-radius:20px;background:var(--surface-3);display:grid;place-items:center;color:var(--muted)}
