@@ -305,3 +305,10 @@ textarea.input{min-height:82px;resize:vertical;line-height:1.6;font-family:inher
 [data-theme="dark"] .hero .search{background:var(--surface);box-shadow:none;border:1px solid var(--line)}
 .hero .search input{color:var(--text)}
 .hero .search input::placeholder{color:var(--muted)}
+
+/* hero layout fixes */
+.hero .row{flex-wrap:nowrap}
+.hero .who{flex:1 1 auto;min-width:0}
+.hero .hello{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hero .addr span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.hero .hero-actions{flex:0 0 auto;display:flex;align-items:center;gap:8px}
