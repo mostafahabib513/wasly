@@ -500,7 +500,57 @@ app.get('/api/games/today', (req, res) => {
   res.json({ counts, limit: 3, coins: req.user.coins, rates: COIN, cap: DISCOUNT_CAP });
 });
 
-app.get('/api/healthz', (req, res) => res.json({ ok: true, store: 'sqlite', users: db.prepare('SELECT COUNT(*) c FROM users').get().c }));
+const BOOTED_AT = Date.now();
+const storageInfo = () => {
+  let writable = false;
+  try { fs.accessSync(path.dirname(DB_PATH), fs.constants.W_OK); writable = true; } catch (e) {}
+  let bytes = 0;
+  try { bytes = fs.statSync(DB_PATH).size; } catch (e) {}
+  return { engine: 'sqlite (node:sqlite)', durable: !!process.env.DB_PATH, path: DB_PATH, dir_writable: writable, bytes, booted_at: BOOTED_AT };
+};
+app.get('/api/healthz', (req, res) => res.json({
+  ok: true, store: 'sqlite', users: db.prepare('SELECT COUNT(*) c FROM users').get().c,
+  orders: db.prepare('SELECT COUNT(*) c FROM orders').get().c, storage: storageInfo(),
+}));
+
+// ----- manual backup / restore (admin) -----
+// Render's free plan has no persistent disk: the database file is wiped on every
+// deploy or restart. These two endpoints let the admin take the database out
+// before a deploy and put it back after one.
+const BACKUP_LIMIT = 40 * 1024 * 1024;
+function checkpoint() {
+  try { db.exec('PRAGMA wal_checkpoint(TRUNCATE)'); } catch (e) {}
+  try { db.exec('PRAGMA journal_mode = DELETE'); db.exec('PRAGMA journal_mode = WAL'); } catch (e) {}
+}
+app.get('/api/admin/backup', (req, res) => {
+  if (!need(req, res, ['admin'])) return;
+  checkpoint();
+  const buf = fs.readFileSync(DB_PATH);
+  if (buf.length > BACKUP_LIMIT) return res.status(413).json({ error: 'الملف كبير أوي' });
+  res.json({
+    file: path.basename(DB_PATH), bytes: buf.length, taken_at: Date.now(),
+    counts: {
+      users: db.prepare('SELECT COUNT(*) c FROM users').get().c,
+      orders: db.prepare('SELECT COUNT(*) c FROM orders').get().c,
+      coin_log: db.prepare('SELECT COUNT(*) c FROM coin_log').get().c,
+    },
+    data: buf.toString('base64'),
+  });
+});
+app.post('/api/admin/restore', (req, res) => {
+  if (!need(req, res, ['admin'])) return;
+  const raw = String((req.body || {}).data || '').replace(/^data:.*;base64,/, '');
+  if (!raw) return res.status(400).json({ error: 'مفيش بيانات' });
+  let buf;
+  try { buf = Buffer.from(raw, 'base64'); } catch (e) { return res.status(400).json({ error: 'الملف مش صالح' }); }
+  if (buf.slice(0, 15).toString() !== 'SQLite format 3') return res.status(400).json({ error: 'ده مش ملف قاعدة بيانات' });
+  if (buf.length > BACKUP_LIMIT) return res.status(413).json({ error: 'الملف كبير أوي' });
+  try { db.close(); } catch (e) {}
+  fs.writeFileSync(DB_PATH, buf);
+  for (const f of [DB_PATH + '-wal', DB_PATH + '-shm']) { try { fs.unlinkSync(f); } catch (e) {} }
+  res.json({ ok: true, bytes: buf.length, restarting: true });
+  setTimeout(() => process.exit(0), 400);
+});
 
 
 // ----- item options -----
