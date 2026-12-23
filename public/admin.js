@@ -78,6 +78,7 @@ function render(){
     <div class="fees">
       <div><div class="tiny muted" style="margin-bottom:4px">التوصيل (ج)</div><input class="input" id="fee-d" value="${num(S.fees.delivery)}" inputmode="decimal"></div>
       <div><div class="tiny muted" style="margin-bottom:4px">خدمة التطبيق (ج)</div><input class="input" id="fee-s" value="${num(S.fees.service)}" inputmode="decimal"></div>
+      <div><div class="tiny muted" style="margin-bottom:4px">زيادة أكتر من محل (ج)</div><input class="input" id="fee-m" value="${num(S.fees.multi ?? 10)}" inputmode="decimal"></div>
       <button class="btn btn-primary btn-sm" data-do="save-fees">حفظ</button>
     </div>
   </div>
@@ -161,7 +162,7 @@ async function saveRole(){
 }
 async function saveFees(){
   const toLatin=(v)=>String(v).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));
-  try{ S.fees=await api('/api/admin/settings',{method:'POST',body:{delivery:+toLatin($('#fee-d').value),service:+toLatin($('#fee-s').value)}});
+  try{ S.fees=await api('/api/admin/settings',{method:'POST',body:{delivery:+toLatin($('#fee-d').value),service:+toLatin($('#fee-s').value),multi:+toLatin($('#fee-m').value)}});
     toast('اتحفظت الرسوم');render();}catch(e){toast(e.message);}
 }
 async function doAssign(orderId,courierId){
