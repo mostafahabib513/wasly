@@ -82,7 +82,12 @@ async function boot() {
   S.route = location.hash || '#/home';
   try { S.me = (await api('/api/me')).user; } catch (e) { S.me = null; }
   try { S.setup = await api('/api/setup/state'); } catch (e) { S.setup = { needs_admin: false }; }
-  if (S.me) { try { S.catalog = await api('/api/catalog'); } catch (e) {} }
+  if (S.me) {
+    try { S.catalog = await api('/api/catalog'); } catch (e) {}
+    if (S.me.role === 'owner' && !location.hash) location.hash = '#/owner';
+    if (S.me.role === 'courier' && !location.hash) location.hash = '#/courier';
+    S.online = true;
+  }
   try { S.fees = await api('/api/fees'); } catch (e) {}
   render();
 }
@@ -90,6 +95,8 @@ function render() {
   const r = S.route;
   let html = '';
   if (!S.me) html = (S.setup && S.setup.needs_admin) ? viewSetup() : viewAuth();
+  else if (r.startsWith('#/owner')) html = viewOwner(r);
+  else if (r.startsWith('#/courier')) html = viewCourier(r);
   else if (r.startsWith('#/shop/')) html = viewShop(r.split('/')[2]);
   else if (r.startsWith('#/section/')) html = viewSection(r.split('/')[2]);
   else if (r === '#/sections') html = viewSections();
@@ -105,7 +112,7 @@ function render() {
   else html = viewHome();
   const hideBar = r === '#/cart' || r.startsWith('#/order/') || r.startsWith('#/toktok/');
   const appEl = $('#app');
-  appEl.innerHTML = html + (S.me ? nav(r) : '') + (S.me && !hideBar ? cartBar() : '');
+  appEl.innerHTML = html + (S.me ? roleNav(r) : '') + (S.me && !hideBar && S.me.role === 'customer' ? cartBar() : '');
   appEl.classList.toggle('has-cart', !!(S.me && !hideBar && cartCount()));
   appEl.classList.toggle('vfull', r === '#/coins' || r === '#/leaderboard');
   afterRender(r);
@@ -216,6 +223,11 @@ function viewHome() {
     <button class="go" data-go="#/toktok">احجز</button>
   </div>
   ${reorderCard()}
+  <div class="reqbanner" data-act="req-open">
+    <div class="ic">${icon('plus', 20)}</div>
+    <div style="flex:1;min-width:0"><b>مش لاقي طلبك؟</b><div class="small muted" style="margin-top:2px">اكتبه بإيدك وإحنا نجيبهولك بالسعر</div></div>
+    ${icon('chev', 16)}
+  </div>
   <div class="sec-title"><h3>الأقسام</h3><a data-go="#/sections">كل الأقسام ${icon('chev', 13)}</a></div>
   <div class="grid">
     ${c.sections.slice(0, 8).map((s) => `<div class="tile" data-go="#/section/${s.id}">
@@ -264,6 +276,7 @@ function viewShop(id) {
       <div class="m"><span>${shop.open ? 'مفتوح دلوقتي' : 'مقفول دلوقتي'}</span><span>${num(shop.rating)} ★</span><span>${num(shop.minutes)} دقيقة</span><span>توصيل ${money(S.fees.delivery)}</span></div>
     </div>
   </div>
+  <button class="reqbtn" data-act="req-open" data-shop="${shop.id}">${icon('plus', 17)} مش لاقي طلبك في ${esc(shop.name)}؟ اكتبه وإحنا نجيبهولك</button>
   <div class="card">
     <div class="row" style="margin-bottom:6px"><h4 style="margin:0">المنيو</h4><span class="tag">${num(items.length)} صنف</span></div>
     ${items.map((it) => `<button class="itemrow" data-act="open-item" data-shop="${shop.id}" data-item="${it.id}">
@@ -416,6 +429,77 @@ function cartMenu() {
   });
 }
 
+/* ---------- custom request: the customer writes his own order ---------- */
+let RQ = { qty: 1, img: '' };
+function reqCard(r) {
+  const st = r.status;
+  return `<div class="card reqcard">
+    <div class="row" style="align-items:flex-start"><div style="display:flex;align-items:center;gap:10px;min-width:0">
+      ${r.img ? `<img class="reqimg" src="${r.img}" alt="">` : `<div class="reqimg ph">${icon('bag', 18)}</div>`}
+      <div style="min-width:0"><div style="font-weight:600;line-height:1.5">${esc(r.text)}</div>
+      <div class="tiny muted" style="margin-top:3px">${esc(r.code)} · ${esc(r.shop_name)} · الكمية ${num(r.qty)}</div></div></div>
+      <span class="tag" style="flex:none">${esc(r.status_label)}</span></div>
+    ${st === 'quoted' ? `<div class="reqquote">
+      <div><div class="tiny muted">السعر من المحل</div><b style="font-size:19px">${money(r.price)}</b></div>
+      <div class="row" style="gap:8px;flex:none">
+        <button class="btn btn-ghost btn-sm" data-act="req-cancel" data-id="${r.id}">إلغاء</button>
+        <button class="btn btn-primary btn-sm" data-act="req-confirm" data-id="${r.id}">أكد الطلب</button></div></div>
+      ${r.admin_note ? `<div class="small muted" style="margin-top:8px">ملاحظة المحل: ${esc(r.admin_note)}</div>` : ''}
+      <div class="tiny muted" style="margin-top:6px">بعد التأكيد: ${money(r.price)} + توصيل ${money(S.fees.delivery)} + خدمة ${money(S.fees.service)}</div>` : ''}
+    ${st === 'rejected' ? `<div class="reqno">${icon('close', 15)} الطلب مش متاح${r.admin_note ? ' — ' + esc(r.admin_note) : ''}</div>` : ''}
+    ${st === 'new' ? `<div class="small muted" style="margin-top:8px">مستني المحل يحدد السعر — هيوصلك إشعار أول ما يرد.</div>` : ''}
+    ${st === 'cancelled' ? `<div class="small muted" style="margin-top:8px">إنت لغيت الطلب ده.</div>` : ''}
+    ${st === 'accepted' && r.order_id ? `<button class="btn btn-ghost btn-sm" style="margin-top:10px;width:100%" data-go="#/order/${r.order_id}">افتح الأوردر</button>` : ''}
+  </div>`;
+}
+function openRequestSheet(shopId) {
+  RQ = { qty: 1, img: '' };
+  const shops = (S.catalog?.shops || []).filter((s) => s.open);
+  const wrap = document.createElement('div');
+  wrap.className = 'sheet-wrap';
+  wrap.id = 'req-sheet';
+  wrap.innerHTML = `<div class="sheet"><div class="grab"></div>
+    <h3>مش لاقي طلبك؟ اكتبه</h3>
+    <div class="small muted" style="margin-bottom:12px">اكتب اللي عايزه بالتفصيل. المحل يشوفه ويحدد السعر، وإنت توافق قبل ما يتحوّل لأوردر — مفيش أي فلوس قبل موافقتك.</div>
+    <div class="field"><label>طلبك</label><textarea class="input" id="rq-text" rows="3" maxlength="400" placeholder="مثال: ٢ كيلو لحمة مفرومة + نص كيلو سجق بلدي"></textarea></div>
+    <div class="field"><label>المحل</label><select class="input" id="rq-shop"><option value="">أي محل — الإدارة تختار</option>${shops.map((s) => `<option value="${s.id}" ${String(s.id) === String(shopId) ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></div>
+    <div class="row" style="align-items:flex-end;gap:10px">
+      <div style="flex:1"><div class="tiny muted" style="margin-bottom:6px">الكمية</div>
+        <div class="qty"><button type="button" data-rq="-1">−</button><b id="rq-qty">${num(1)}</b><button type="button" data-rq="1">+</button></div></div>
+      <label class="upload">${icon('camera', 18)}<span id="rq-fname">صورة (اختياري)</span><input type="file" accept="image/*" id="rq-file" hidden></label>
+    </div>
+    <div id="rq-prev"></div>
+    <button class="btn btn-primary" style="margin-top:14px" data-act="req-send">ابعت الطلب للمحل</button>
+    <button class="btn btn-ghost" style="margin-top:8px" data-act="req-close">إلغاء</button>
+  </div>`;
+  document.body.appendChild(wrap);
+  wrap.addEventListener('click', (e) => {
+    const q = e.target.closest('[data-rq]');
+    if (q) { RQ.qty = Math.max(1, Math.min(50, RQ.qty + Number(q.dataset.rq))); $('#rq-qty').textContent = num(RQ.qty); }
+    if (e.target === wrap) wrap.remove();
+  });
+  const f = $('#rq-file');
+  f.onchange = () => {
+    const file = f.files && f.files[0];
+    if (!file) return;
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      const max = 900;
+      let w = img.width, h = img.height;
+      if (w > max || h > max) { const k = Math.min(max / w, max / h); w = Math.round(w * k); h = Math.round(h * k); }
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      c.getContext('2d').drawImage(img, 0, 0, w, h);
+      RQ.img = c.toDataURL('image/jpeg', 0.72);
+      URL.revokeObjectURL(url);
+      $('#rq-prev').innerHTML = `<img class="reqpreview" src="${RQ.img}" alt=""><span class="small muted">الصورة هتتبعت مع الطلب</span>`;
+      $('#rq-fname').textContent = 'غيّر الصورة';
+    };
+    img.src = url;
+  };
+}
+
 /* ---------- orders ---------- */
 const STEPS = [['new', 'الأوردر وصل للمحل', 'المحل بيستلم طلبك'], ['accepted', 'المحل بيجهّز', 'بيحضروا طلبك دلوقتي'], ['picked', 'المندوب استلم', 'الطلب مع المندوب'], ['on_way', 'في الطريق إليك', 'المندوب جاي عليك'], ['delivered', 'تم التسليم', 'بالهنا والشفا']];
 const ORDER_LABEL = { awaiting_approval: 'مستني موافقتك', new: 'عند المحل', accepted: 'بيتجهّز', picked: 'مع المندوب', on_way: 'في الطريق', delivered: 'تم التسليم', cancelled: 'ملغي' };
@@ -426,6 +510,7 @@ function viewOrders() {
   const list = d.orders;
   return `<div class="topbar"><div class="who"><div class="addr" style="font-size:19px">طلباتي</div><div class="hello">${num(list.length)} طلب</div></div>
     <button class="icon-btn" data-act="reload">${icon('clock', 18)}</button></div>
+  ${(() => { const rq = S.data['requests']?.requests || []; return rq.length ? `<div class="sec-title"><h3>طلباتي الخاصة</h3><span class="small muted">${num(rq.length)}</span></div>` + rq.map(reqCard).join('') : ''; })()}
   ${list.length ? list.map((o) => `<div class="card" data-go="#/order/${o.id}" style="cursor:pointer">
     <div class="row"><div class="ordhead">
       <img class="shopthumb" src="${o.shop_img || ''}" alt="">
@@ -703,6 +788,169 @@ async function winGame(game) {
   } catch (e) { toast(e.message); }
 }
 
+/* ---------- location permission: asked at the moment it is needed ---------- */
+function locPanel(kind, onAllow) {
+  const wrap = document.createElement('div');
+  wrap.className = 'sheet-wrap';
+  wrap.id = 'loc-sheet';
+  const denied = !!S.locDenied;
+  wrap.innerHTML = `<div class="sheet"><div class="grab"></div>
+    <div class="loc-ic">${icon('pin', 26)}</div>
+    <h3 style="text-align:center">${kind === 'trip' ? 'محتاجين موقعك نلاقيلك توكتوك' : kind === 'task' ? 'محتاجين موقعك تبدأ تستلم' : 'محتاجين موقعك نوصل الطلب'}</h3>
+    <div class="small muted" style="margin:10px 0 14px;line-height:1.8">${kind === 'trip'
+      ? 'بنستخدم موقعك نحدد أقرب توكتوك وأجرة المشوار. موقعك بيتبعت لحظة الحجز وبس، ومش بيظهر لحد.'
+      : kind === 'task'
+        ? 'موقعك بيظهر للعميل بعد ما تقبل الطلب بس، عشان يعرف توصل له فين.'
+        : 'بنستخدم موقعك نوصّل الطلب لعنوانك بالظبط. الموقع بيتبعت للمندوب بعد ما يقبل طلبك بس.'}</div>
+    ${denied ? `<div class="loc-warn">${icon('close', 15)}<div>الموقع مقفول من إعدادات التليفون. افتحه من: <b>الإعدادات › الخصوصية › خدمات الموقع › المتصفح</b> (أو <b>الإعدادات › التطبيقات › الأذونات</b>) واختار «أثناء الاستخدام»، وبعدين جرّب تاني.</div></div>` : ''}
+    <button class="btn btn-primary" data-loc="allow">${denied ? 'جرّب تاني بعد ما تفتحه' : 'اسمح بالموقع'}</button>
+    <button class="btn btn-ghost" style="margin-top:8px" data-loc="close">مش دلوقتي</button>
+  </div>`;
+  document.body.appendChild(wrap);
+  wrap.addEventListener('click', (e) => {
+    if (e.target === wrap || e.target.closest('[data-loc="close"]')) return wrap.remove();
+    if (!e.target.closest('[data-loc="allow"]')) return;
+    if (!navigator.geolocation) { S.locOk = true; wrap.remove(); onAllow && onAllow(); return; }
+    navigator.geolocation.getCurrentPosition(
+      () => { S.locDenied = false; S.locOk = true; wrap.remove(); onAllow && onAllow(); },
+      (err) => { S.locDenied = !!(err && err.code === 1); wrap.remove(); locPanel(kind, onAllow); },
+      { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 }
+    );
+  });
+}
+function needLocation(kind, onOk) {
+  if (!navigator.geolocation) { S.locOk = true; return onOk && onOk(); }
+  if (!navigator.permissions || !navigator.permissions.query) return locPanel(kind, onOk);
+  navigator.permissions.query({ name: 'geolocation' }).then((st) => {
+    if (st.state === 'granted') { S.locDenied = false; S.locOk = true; onOk && onOk(); }
+    else { S.locDenied = st.state === 'denied'; locPanel(kind, onOk); }
+  }).catch(() => locPanel(kind, onOk));
+}
+
+/* ---------- role views: owner and courier live inside the same app ---------- */
+let CGPS = null, CLAST = 0;
+function courierPing() {
+  if (!S.me || S.me.role !== 'courier') return;
+  const body = { online: !!S.online };
+  const send = (pos) => {
+    if (pos) { body.lat = pos.coords.latitude; body.lng = pos.coords.longitude; CLAST = Date.now(); }
+    api('/api/courier/ping', { method: 'POST', body }).catch(() => {});
+  };
+  if (!navigator.geolocation) return send(null);
+  navigator.geolocation.getCurrentPosition(send, () => send(null), { enableHighAccuracy: true, maximumAge: 3000, timeout: 12000 });
+}
+function startCourierGps() {
+  if (!S.me || S.me.role !== 'courier') return;
+  if (S.online === undefined) S.online = true;
+  if (CGPS === null && navigator.geolocation) {
+    CGPS = navigator.geolocation.watchPosition(() => { if (Date.now() - CLAST > 4000) courierPing(); }, () => {}, { enableHighAccuracy: true, maximumAge: 3000, timeout: 15000 });
+  }
+  courierPing();
+}
+const ROLE_NAV = {
+  owner: [['#/owner', 'orders', 'طلبات المحل'], ['#/owner/req', 'bag', 'تسعير الطلبات'], ['#/account', 'user', 'حسابي']],
+  courier: [['#/courier', 'tuktuk', 'الطلبات المتاحة'], ['#/courier/mine', 'orders', 'شغالي'], ['#/account', 'user', 'حسابي']],
+};
+function roleNav(route) {
+  const items = ROLE_NAV[S.me?.role] || [];
+  if (!items.length) return nav(route);
+  const active = (r) => r === route || (r === '#/owner' && route === '#/owner/orders');
+  return `<nav class="nav">${items.map(([r, ic, label]) => `<button data-go="${r}" class="${active(r) ? 'on' : ''}">${icon(ic, 21)}<span>${label}</span></button>`).join('')}</nav>`;
+}
+const OSTAT = { new: 'مستني قبولك', accepted: 'بيتجهّز', picked: 'مع المندوب', on_way: 'في الطريق', delivered: 'اتسلّم', cancelled: 'ملغي' };
+
+/* ----- restaurant owner ----- */
+function ownerOrderCard(o) {
+  return `<div class="card">
+    <div class="row"><div class="ordhead"><img class="shopthumb" src="${o.items[0]?.img || ''}" alt="">
+      <div style="min-width:0"><div style="font-weight:600">${esc(o.code)} · ${esc(o.customer_name)}</div>
+      <div class="tiny muted" style="margin-top:3px">${timeAgo(o.created_at)} · ${num(o.items.reduce((a, b) => a + b.qty, 0))} صنف</div></div></div>
+      <div class="tag">${OSTAT[o.status] || o.status}</div></div>
+    ${o.items.length ? `<div class="ordthumbs">${o.items.slice(0, 5).map((i) => `<img src="${i.img || ''}" alt="${esc(i.name)}">`).join('')}</div>` : ''}
+    <div class="small" style="margin:8px 0">${o.items.map((i) => esc(i.name) + ' (' + num(i.qty) + ')').join(' · ')}</div>
+    <div class="row small"><span class="muted">${esc(o.address)}</span><b>${money(o.total)}</b></div>
+    ${o.status === 'new' ? `<div class="row" style="margin-top:10px;gap:8px">
+      <button class="btn btn-ghost btn-sm" style="flex:1" data-act="o-cancel" data-id="${o.id}">رفض</button>
+      <button class="btn btn-primary btn-sm" style="flex:1" data-act="o-accept" data-id="${o.id}">اقبل الطلب</button></div>` : ''}
+  </div>`;
+}
+function ownerReqCard(r) {
+  return `<div class="card">
+    <div class="row" style="align-items:flex-start"><div style="display:flex;gap:10px;min-width:0">
+      ${r.img ? `<img class="reqimg" src="${r.img}" alt="">` : ''}
+      <div style="min-width:0"><div style="font-weight:600;line-height:1.6">${esc(r.text)}</div>
+      <div class="tiny muted" style="margin-top:3px">${esc(r.code)} · ${esc(r.customer_name)} · الكمية ${num(r.qty)}</div></div></div>
+      <span class="tag" style="flex:none">${esc(r.status_label)}</span></div>
+    <div class="fees" style="margin-top:10px">
+      <div><div class="tiny muted">السعر (ج)</div><input class="input" id="orp-${r.id}" inputmode="decimal" value="${r.price ? num(r.price) : ''}" placeholder="0"></div>
+      <button class="btn btn-primary btn-sm" data-act="o-quote" data-id="${r.id}">${r.status === 'quoted' ? 'عدّل السعر' : 'حدد السعر'}</button>
+      <button class="btn btn-ghost btn-sm" data-act="o-reject" data-id="${r.id}">رفض</button>
+    </div></div>`;
+}
+function viewOwner(route) {
+  const d = S.data['owner'];
+  if (!d) return `<div class="topbar"><div class="who"><div class="addr" style="font-size:19px">محلي</div></div></div>${'<div class="skeleton"></div>'.repeat(3)}`;
+  const tab = route === '#/owner/req' ? 'req' : 'orders';
+  return `<div class="topbar"><div class="who"><div class="addr" style="font-size:19px">${esc(d.shop.name)}</div>
+    <div class="hello">صاحب المحل · ${esc(S.me.name)}</div></div>
+    <button class="icon-btn" data-act="reload-owner">${icon('clock', 18)}</button></div>
+  <div class="statgrid">${[['new', 'مستني قبول', d.stats.new], ['active', 'شغال', d.stats.active], ['salesToday', 'مبيعات اليوم', Math.round(d.stats.salesToday)]].map(([k, l, v]) => `<div class="stat"><b>${num(v)}</b><span>${l}</span></div>`).join('')}</div>
+  <div class="tabbar">
+    <button class="${tab === 'orders' ? 'on' : ''}" data-go="#/owner">طلبات المحل (${num(d.orders.length)})</button>
+    <button class="${tab === 'req' ? 'on' : ''}" data-go="#/owner/req">محتاج تسعير (${num(d.requests.length)})</button>
+  </div>
+  ${tab === 'orders'
+    ? (d.orders.length ? d.orders.map(ownerOrderCard).join('') : `<div class="empty"><div class="big">مفيش طلبات لسه</div><div class="small">أول ما يجيلك طلب هيظهر هنا على طول</div></div>`)
+    : (d.requests.length ? d.requests.map(ownerReqCard).join('') : `<div class="empty"><div class="big">مفيش طلبات محتاجة تسعير</div><div class="small">لما عميل يكتب طلب مش موجود في المنيو هيظهر هنا</div></div>`)}
+  <div style="height:14px"></div>`;
+}
+
+/* ----- courier ----- */
+function poolCard(o) {
+  return `<div class="card">
+    <div class="row"><div class="ordhead"><img class="shopthumb" src="${o.shop_img || ''}" alt="">
+      <div style="min-width:0"><div style="font-weight:600">${esc(o.code)} · ${esc(o.shop_name)}</div>
+      <div class="tiny muted" style="margin-top:3px">${timeAgo(o.created_at)} · ${esc(o.customer_name)}</div></div></div>
+      <div class="tag">${money(o.total)}</div></div>
+    ${o.items.length ? `<div class="ordthumbs">${o.items.slice(0, 5).map((i) => `<img src="${i.img || ''}" alt="${esc(i.name)}">`).join('')}</div>` : ''}
+    <div class="small" style="margin:8px 0">${o.items.map((i) => esc(i.name) + ' (' + num(i.qty) + ')').join(' · ')}</div>
+    <div class="small muted">${icon('pin', 14)} ${esc(o.address)}</div>
+    <button class="btn btn-primary btn-sm" style="margin-top:10px;width:100%" data-act="c-claim" data-id="${o.id}">خد الطلب ده</button>
+  </div>`;
+}
+function courierTaskCard(t) {
+  const next = t.status === 'accepted' ? 'picked' : t.status === 'picked' ? 'on_way' : 'delivered';
+  const label = t.status === 'accepted' ? 'استلمت من المحل' : t.status === 'picked' ? 'في الطريق للعميل' : 'تم التسليم';
+  return `<div class="card">
+    <div class="row"><div class="ordhead"><img class="shopthumb" src="${t.shop_img || ''}" alt="">
+      <div style="min-width:0"><div style="font-weight:600">${esc(t.code)} · ${esc(t.shop_name)}</div>
+      <div class="tiny muted" style="margin-top:3px">${esc(t.customer_name)} · ${esc(t.address)}</div></div></div>
+      <div class="tag">${OSTAT[t.status] || t.status}</div></div>
+    ${t.items.length ? `<div class="ordthumbs">${t.items.slice(0, 5).map((i) => `<img src="${i.img || ''}" alt="${esc(i.name)}">`).join('')}</div>` : ''}
+    <div class="row" style="margin-top:10px"><span class="pill">${money(t.total)} كاش</span>
+      <a class="btn btn-ghost btn-sm" href="tel:${esc(t.customer_phone || '')}">${icon('phone', 15)} العميل</a></div>
+    <button class="btn btn-primary btn-sm" style="margin-top:8px;width:100%" data-act="c-next" data-id="${t.id}" data-st="${next}">${label}</button>
+  </div>`;
+}
+function viewCourier(route) {
+  const pool = S.data['pool']?.orders || [];
+  const mine = S.data['tasks']?.tasks || [];
+  const tab = route === '#/courier/mine' ? 'mine' : 'pool';
+  return `<div class="topbar"><div class="who"><div class="addr" style="font-size:19px">شاشة المندوب</div>
+    <div class="hello">${esc(S.me.name)} · ${S.me.phone}</div></div>
+    <div class="switch ${S.online ? 'on' : ''}" data-act="c-toggle"><i></i></div></div>
+  <div class="card"><div class="row"><div><div style="font-weight:600">${S.online ? 'إنت متاح' : 'إنت أوفلاين'}</div>
+    <div class="small muted" style="margin-top:3px">${S.online ? 'الطلبات الجديدة بتوصلك هنا على طول' : 'شغّل «متاح» عشان توصلك طلبات'}</div></div></div></div>
+  <div class="tabbar">
+    <button class="${tab === 'pool' ? 'on' : ''}" data-go="#/courier">متاح (${num(pool.length)})</button>
+    <button class="${tab === 'mine' ? 'on' : ''}" data-go="#/courier/mine">شغالي (${num(mine.length)})</button>
+  </div>
+  ${tab === 'pool'
+    ? (pool.length ? pool.map(poolCard).join('') : `<div class="empty"><div class="big">مفيش طلبات متاحة دلوقتي</div><div class="small">أول ما عميل يطلب حاجة هتلاقيها هنا</div></div>`)
+    : (mine.length ? mine.map(courierTaskCard).join('') : `<div class="empty"><div class="big">مفيش طلبات معاك</div><div class="small">خد طلب من «متاح» وهتلاقيه هنا</div></div>`)}
+  <div style="height:14px"></div>`;
+}
+
 /* ---------- account ---------- */
 function viewAccount() {
   const t = localStorage.getItem('wasly_theme') || 'auto';
@@ -726,7 +974,8 @@ function viewAccount() {
     <div class="row" style="padding:9px 0" data-go="#/orders"><span>${icon('orders', 17)} طلباتي</span>${icon('chev', 16)}</div>
     <div class="row" style="padding:9px 0" data-go="#/leaderboard"><span>${icon('trophy', 17)} لوحة المتصدرين</span>${icon('chev', 16)}</div>
     ${S.me.role === 'admin' ? `<div class="row" style="padding:9px 0" data-go="/admin"><span>${icon('shield', 17)} لوحة الإدارة</span>${icon('chev', 16)}</div>` : ''}
-    ${S.me.role === 'courier' || S.me.role === 'admin' ? `<div class="row" style="padding:9px 0" data-go="/courier"><span>${icon('tuktuk', 17)} شاشة المندوب</span>${icon('chev', 16)}</div>` : ''}
+    ${S.me.role === 'owner' ? `<div class="row" style="padding:9px 0" data-go="#/owner"><span>${icon('bag', 17)} طلبات محلي</span>${icon('chev', 16)}</div>` : ''}
+    ${S.me.role === 'courier' ? `<div class="row" style="padding:9px 0" data-go="#/courier"><span>${icon('tuktuk', 17)} الطلبات المتاحة</span>${icon('chev', 16)}</div>` : ''}
   </div>
   <div style="margin:0 18px"><button class="btn btn-ghost" data-act="logout">${icon('logout', 17)} خروج</button></div>
   <div style="height:20px"></div>`;
@@ -766,6 +1015,7 @@ async function handleAct(act, d, e) {
     if (act === 'toggle-summary') { S.summaryOpen = !S.summaryOpen; render(); return; }
     if (act === 'cart-menu') return cartMenu();
     if (act === 'place') {
+      if (!S.locOk) return needLocation('order', () => handleAct('place', d));
       const { shopId, lines } = cartLines();
       const address = $('#c-addr').value.trim();
       if (address.length < 6) return toast('اكتب العنوان بالتفصيل');
@@ -783,6 +1033,61 @@ async function handleAct(act, d, e) {
       if (!last) return;
       S.cart = { [last.shop_id]: last.items.map((i) => ({ sig: i.item_id + '|re', id: i.item_id, img: i.img || '', name: i.name, price: i.price, qty: i.qty, size: '', addons: [] })) };
       saveCart(); go('#/cart');
+      return;
+    }
+    if (act === 'reload-owner') { S.data['owner'] = null; render(); return; }
+    if (act === 'o-accept' || act === 'o-cancel') {
+      await api('/api/owner/orders/' + d.id + '/status', { method: 'POST', body: { status: act === 'o-accept' ? 'accepted' : 'cancelled' } });
+      S.data['owner'] = null; render(); toast(act === 'o-accept' ? 'الطلب اتقبل' : 'الطلب اترفض'); return;
+    }
+    if (act === 'o-quote') {
+      const toLatin = (v) => String(v).replace(/[٠-٩]/g, (x) => '٠١٢٣٤٥٦٧٨٩'.indexOf(x));
+      const price = +toLatin($('#orp-' + d.id).value || '');
+      if (!(price > 0)) return toast('اكتب السعر');
+      await api('/api/owner/requests/' + d.id + '/quote', { method: 'POST', body: { price } });
+      S.data['owner'] = null; render(); toast('السعر اتبعت للعميل'); return;
+    }
+    if (act === 'o-reject') {
+      const note = prompt('سبب الرفض (هيظهر للعميل)', 'مش متوفر دلوقتي');
+      if (note === null) return;
+      await api('/api/owner/requests/' + d.id + '/reject', { method: 'POST', body: { note } });
+      S.data['owner'] = null; render(); toast('الطلب اترفض'); return;
+    }
+    if (act === 'c-toggle') { S.online = !S.online; courierPing(); render(); return; }
+    if (act === 'c-claim') {
+      if (!S.locOk) return needLocation('task', () => handleAct('c-claim', d));
+      await api('/api/courier/orders/' + d.id + '/claim', { method: 'POST' });
+      S.data['pool'] = null; S.data['tasks'] = null; courierPing(); render(); toast('الطلب بقى معاك'); return;
+    }
+    if (act === 'c-next') {
+      await api('/api/courier/orders/' + d.id + '/status', { method: 'POST', body: { status: d.st } });
+      S.data['tasks'] = null; S.data['pool'] = null; courierPing(); render(); toast('تم'); return;
+    }
+    if (act === 'req-open') { openRequestSheet(d.shop || ''); return; }
+    if (act === 'req-close') { $('#req-sheet')?.remove(); return; }
+    if (act === 'req-send') {
+      const text = $('#rq-text').value.trim();
+      if (text.length < 4) return toast('اكتب طلبك بالتفصيل');
+      const shopVal = $('#rq-shop').value;
+      await api('/api/requests', { method: 'POST', body: { shopId: shopVal || null, text, qty: RQ.qty, img: RQ.img } });
+      $('#req-sheet')?.remove();
+      S.data['orders'] = null; S.data['requests'] = null; S.data['ordersReady'] = false;
+      toast('الطلب اتبعت للمحل — هيوصلك السعر هنا');
+      go('#/orders');
+      return;
+    }
+    if (act === 'req-confirm') {
+      if (!S.me.address || S.me.address.trim().length < 6) { toast('اكتب عنوانك في «حسابي» الأول'); return go('#/account'); }
+      const r = await api('/api/requests/' + d.id + '/confirm', { method: 'POST', body: { address: S.me.address } });
+      S.data['orders'] = null; S.data['requests'] = null; S.data['ordersReady'] = false;
+      toast('تمام — الأوردر اتفتح');
+      go('#/order/' + r.order.id);
+      return;
+    }
+    if (act === 'req-cancel') {
+      await api('/api/requests/' + d.id + '/cancel', { method: 'POST' });
+      S.data['requests'] = null; S.data['orders'] = null; S.data['ordersReady'] = false;
+      render(); toast('اتلغى');
       return;
     }
     if (act === 'reload') { S.data = {}; render(); return; }
@@ -804,6 +1109,7 @@ async function handleAct(act, d, e) {
     }
     if (act === 'place-pick') { $('#t-to').value = d.p; return; }
     if (act === 'tquote') {
+      if (!S.locOk) return needLocation('trip', () => handleAct('tquote', d));
       const to = $('#t-to').value.trim();
       if (!to) return toast('اكتب رايح فين');
       const q = await api('/api/toktok/quote', { method: 'POST', body: { to } });
@@ -862,7 +1168,19 @@ async function ensureData(r) {
   const k = () => r.split('/')[2];
   if (r.startsWith('#/shop/')) { const id = k(); if (!S.data['shop:' + id]) { S.data['shop:' + id] = await api('/api/shops/' + id); render(); } return; }
   if (r === '#/cart') { const shopId = Object.keys(S.cart)[0]; if (shopId && !S.data['shop:' + shopId]) { S.data['shop:' + shopId] = await api('/api/shops/' + shopId); render(); } return; }
-  if (r === '#/orders') { if (!S.data['orders']) { S.data['orders'] = await api('/api/orders'); render(); } return; }
+  if (r === '#/orders') {
+    const prev = S.data['requests']?.requests || [];
+    const [ord, reqs] = await Promise.all([api('/api/orders'), api('/api/requests')]);
+    const changed = JSON.stringify(reqs) !== JSON.stringify(S.data['requests']);
+    S.data['orders'] = ord;
+    S.data['requests'] = reqs;
+    const newly = reqs.requests.find((x) => x.status === 'quoted' && !prev.some((p) => p.id === x.id && p.status === 'quoted'));
+    if (newly && prev.length) { toast('عرض سعر جديد: ' + money(newly.price), 4000); notify('وصلي · عرض سعر', 'المحل حدد ' + money(newly.price) + ' لطلبك'); }
+    const no = reqs.requests.find((x) => x.status === 'rejected' && !prev.some((p) => p.id === x.id && p.status === 'rejected'));
+    if (no && prev.length) { toast('الطلب مش متاح: ' + no.text.slice(0, 28), 4500); notify('وصلي', 'الطلب مش متاح دلوقتي'); }
+    if (changed || !S.data['ordersReady']) { S.data['ordersReady'] = true; render(); }
+    return;
+  }
   if (r.startsWith('#/order/')) {
     const id = k();
     const prev = S.data['order:' + id]?.order;
@@ -887,6 +1205,19 @@ async function ensureData(r) {
     S.data['trip:' + id] = next;
     if (prev && prev.status === next.trip.status && prev.driver?.lat === next.trip.driver?.lat) return;
     render(); return;
+  }
+  if (r === '#/owner' || r === '#/owner/req') {
+    const prev = JSON.stringify(S.data['owner'] || {});
+    S.data['owner'] = await api('/api/owner/summary');
+    if (JSON.stringify(S.data['owner']) !== prev) render();
+    return;
+  }
+  if (r === '#/courier' || r === '#/courier/mine') {
+    const [pool, tasks] = await Promise.all([api('/api/courier/pool'), api('/api/courier/tasks')]);
+    const prev = JSON.stringify([S.data['pool'], S.data['tasks']]);
+    S.data['pool'] = pool; S.data['tasks'] = tasks;
+    if (JSON.stringify([pool, tasks]) !== prev) render();
+    return;
   }
   if (r === '#/coins') { if (!S.data['coins']) { S.data['coins'] = await api('/api/coins'); render(); } return; }
   if (r === '#/leaderboard') { if (!S.data['board']) { S.data['board'] = await api('/api/leaderboard'); render(); } return; }
@@ -958,6 +1289,9 @@ function afterRender(r) {
     }
     POLL = setInterval(() => { if (S.route.startsWith('#/order/')) ensureData(S.route); }, 3000);
   }
+  if (r.startsWith('#/owner')) POLL = setInterval(() => { if (S.route.startsWith('#/owner')) ensureData(S.route).catch(() => {}); }, 8000);
+  if (r.startsWith('#/courier')) { POLL = setInterval(() => { if (S.route.startsWith('#/courier')) ensureData(S.route).catch(() => {}); }, 8000); startCourierGps(); }
+  if (r === '#/orders') POLL = setInterval(() => { if (S.route === '#/orders') ensureData('#/orders').catch(() => {}); }, 10000);
   if (r === '#/toktok') drawMap($('#map'), [{ lat: 30.2836, lng: 31.2036, color: '#14553C', r: 11, label: 'إنت' }], 15);
   if (r.startsWith('#/toktok/')) {
     const t = S.data['trip:' + r.split('/')[2]]?.trip;
