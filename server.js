@@ -31,8 +31,11 @@ try { db.exec('ALTER TABLE order_items ADD COLUMN img TEXT'); } catch (e) {}
 try { db.exec('ALTER TABLE users ADD COLUMN shop_id INTEGER'); } catch (e) {}
 try { db.exec('ALTER TABLE users ADD COLUMN photo TEXT'); } catch (e) {}
 try { db.exec('ALTER TABLE order_items ADD COLUMN note TEXT'); } catch (e) {}
+try { db.exec('ALTER TABLE order_items ADD COLUMN shop_id INTEGER'); } catch (e) {}
+try { db.exec('ALTER TABLE orders ADD COLUMN multi_fee REAL DEFAULT 0'); } catch (e) {}
+try { db.exec('ALTER TABLE orders ADD COLUMN shops_count INTEGER DEFAULT 1'); } catch (e) {}
 db.exec(`CREATE TABLE IF NOT EXISTS requests (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT UNIQUE, user_id INTEGER NOT NULL, shop_id INTEGER, text TEXT NOT NULL, qty INTEGER DEFAULT 1, img TEXT DEFAULT '', status TEXT DEFAULT 'new', price REAL, admin_note TEXT DEFAULT '', order_id INTEGER, created_at INTEGER, quoted_at INTEGER, decided_at INTEGER)`);
-const FEE_DEFAULTS = { delivery_fee: '10', service_fee: '2.5' };
+const FEE_DEFAULTS = { delivery_fee: '10', service_fee: '2.5', multi_shop_fee: '10' };
 for (const [k, v] of Object.entries(FEE_DEFAULTS)) db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?,?)').run(k, v);
 db.prepare("UPDATE settings SET value='2.5' WHERE key='service_fee' AND value IN ('2','2.0')").run();
 const setting = (k) => { const r = db.prepare('SELECT value FROM settings WHERE key=?').get(k); return Number(r ? r.value : FEE_DEFAULTS[k]); };
@@ -230,10 +233,11 @@ function orderView(o, withItems = true, viewer = null) {
   const live = allowLoc && courier && courier.lat && active;
   const km = live ? haversine({ lat: courier.lat, lng: courier.lng }, DEST) : null;
   const eta = live ? Math.max(1, Math.ceil((km / 20) * 60)) : null;
-  const items = withItems ? db.prepare("SELECT oi.name, oi.price, oi.qty, COALESCE(NULLIF(oi.img,''), i.img) AS img, COALESCE(oi.note,'') AS note FROM order_items oi LEFT JOIN items i ON i.id = oi.item_id WHERE oi.order_id=?").all(o.id) : [];
+  const items = withItems ? db.prepare("SELECT oi.name, oi.price, oi.qty, COALESCE(NULLIF(oi.img,''), i.img) AS img, COALESCE(oi.note,'') AS note, oi.shop_id, sh.name AS shop_name FROM order_items oi LEFT JOIN items i ON i.id = oi.item_id LEFT JOIN shops sh ON sh.id = oi.shop_id WHERE oi.order_id=?").all(o.id) : [];
+  const shopNames = [...new Set(items.map((i) => i.shop_name).filter(Boolean))];
   const customer = db.prepare('SELECT name, phone FROM users WHERE id=?').get(o.user_id);
   return {
-    ...o, shop_name: shop ? shop.name : 'طلب خاص', shop_img: shop ? shop.img : '/img/cover-market.jpg', items,
+    ...o, shop_name: (o.shops_count || 1) > 1 ? 'أكتر من محل' : (shop ? shop.name : 'طلب خاص'), shop_img: shop ? shop.img : '/img/cover-market.jpg', items, shops: shopNames,
     courier: courier ? { id: courier.id, name: courier.name, phone: courier.phone, photo: '/img/courier' + (courier.id % 3) + '.jpg', rating: 4.8, trips: 128, lat: allowLoc ? courier.lat : null, lng: allowLoc ? courier.lng : null, loc_at: allowLoc ? courier.loc_at : null } : null,
     tracking: allowLoc && active, eta, eta_km: km ? Math.round(km * 10) / 10 : null, server_now: now(), dest: DEST,
     customer_name: customer ? customer.name : '',
@@ -243,33 +247,38 @@ function orderView(o, withItems = true, viewer = null) {
 app.post('/api/orders', (req, res) => {
   if (!need(req, res)) return;
   const { shopId, items, address, notes, useCoins } = req.body || {};
-  const shop = db.prepare('SELECT * FROM shops WHERE id=?').get(Number(shopId));
-  if (!shop) return res.status(400).json({ error: 'المحل مش موجود' });
+  const firstShopId = Number(shopId) || null;
+  const firstShop = firstShopId ? db.prepare('SELECT * FROM shops WHERE id=?').get(firstShopId) : null;
   if (!Array.isArray(items) || !items.length) return res.status(400).json({ error: 'السلة فاضية' });
   if (!address || String(address).trim().length < 6) return res.status(400).json({ error: 'اكتب العنوان بالتفصيل' });
 
   let subtotal = 0;
   const rows = [];
+  const shopIds = new Set();
   for (const it of items) {
-    const dbItem = db.prepare('SELECT * FROM items WHERE id=? AND shop_id=?').get(Number(it.id), shop.id);
+    const sid = Number(it.shopId) || firstShopId;
+    if (!sid) continue;
+    const dbItem = db.prepare('SELECT * FROM items WHERE id=? AND shop_id=?').get(Number(it.id), sid);
     if (!dbItem) continue;
     const qty = Math.max(1, Math.min(50, Number(it.qty) || 1));
     const unit = priceOf(dbItem, it.size, it.addons);
     const label = dbItem.name + (it.size ? ' · ' + it.size : '') + ((it.addons || []).length ? ' + ' + it.addons.join(' + ') : '');
     subtotal += unit * qty;
-    rows.push({ item: dbItem, qty, unit, label, note: String(it.note || '').slice(0, 140) });
+    shopIds.add(sid);
+    rows.push({ item: dbItem, qty, unit, label, note: String(it.note || '').slice(0, 140), shopId: sid });
   }
   if (!rows.length) return res.status(400).json({ error: 'مفيش أصناف صحيحة' });
-
-  const delivery = setting('delivery_fee');
+  const shopsCount = shopIds.size;
+  const multiFee = shopsCount > 1 ? setting('multi_shop_fee') : 0;
+  const delivery = setting('delivery_fee') + multiFee;
   const service = setting('service_fee');
   const discount = 0;
   const total = subtotal + delivery + service;
-  const r = db.prepare(`INSERT INTO orders (code,user_id,shop_id,status,subtotal,delivery_fee,service_fee,discount,total,address,notes,payment,created_by,approval,created_at,public_token)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-    .run(code('W'), req.user.id, shop.id, 'new', subtotal, delivery, service, discount, total, String(address).trim(), String(notes || ''), 'cash', 'customer', 'none', now(), ptoken());
+  const r = db.prepare(`INSERT INTO orders (code,user_id,shop_id,status,subtotal,delivery_fee,service_fee,discount,total,address,notes,payment,created_by,approval,created_at,public_token,multi_fee,shops_count)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+    .run(code('W'), req.user.id, rows[0].shopId, 'new', subtotal, delivery, service, discount, total, String(address).trim(), String(notes || ''), 'cash', 'customer', 'none', now(), ptoken(), multiFee, shopsCount);
   const oid = Number(r.lastInsertRowid);
-  for (const { item, qty, unit, label, note } of rows) db.prepare('INSERT INTO order_items (order_id,item_id,name,price,qty,img,note) VALUES (?,?,?,?,?,?,?)').run(oid, item.id, label, unit, qty, item.img || '', note || '');
+  for (const { item, qty, unit, label, note, shopId: sid } of rows) db.prepare('INSERT INTO order_items (order_id,item_id,name,price,qty,img,note,shop_id) VALUES (?,?,?,?,?,?,?,?)').run(oid, item.id, label, unit, qty, item.img || '', note || '', sid);
   res.json({ order: orderView(db.prepare('SELECT * FROM orders WHERE id=?').get(oid)) });
 });
 
@@ -418,8 +427,8 @@ app.post('/api/requests/:id/confirm', (req, res) => {
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
     .run(code('W'), req.user.id, r.shop_id || null, 'new', subtotal, delivery, service, 0, total, address, 'طلب خاص: ' + r.text.slice(0, 180), 'cash', 'request', 'none', now(), ptoken());
   const oid = Number(o.lastInsertRowid);
-  db.prepare('INSERT INTO order_items (order_id,item_id,name,price,qty,img) VALUES (?,?,?,?,?,?)')
-    .run(oid, null, label, subtotal, Math.max(1, Number(r.qty) || 1), r.img || '');
+  db.prepare('INSERT INTO order_items (order_id,item_id,name,price,qty,img,shop_id) VALUES (?,?,?,?,?,?,?)')
+    .run(oid, null, label, subtotal, Math.max(1, Number(r.qty) || 1), r.img || '', r.shop_id || null);
   db.prepare("UPDATE requests SET status='accepted', order_id=?, decided_at=? WHERE id=?").run(oid, now(), r.id);
   res.json({ order: orderView(db.prepare('SELECT * FROM orders WHERE id=?').get(oid), true, req.user), request_id: r.id });
 });
@@ -519,7 +528,7 @@ app.get('/api/owner/summary', (req, res) => {
   if (!shopId) return res.status(400).json({ error: 'الحساب ده مش مربوط بمحل' });
   const shop = db.prepare('SELECT * FROM shops WHERE id=?').get(shopId);
   if (!shop) return res.status(404).json({ error: 'المحل مش موجود' });
-  const orders = db.prepare('SELECT * FROM orders WHERE shop_id=? ORDER BY id DESC LIMIT 40').all(shopId);
+  const orders = db.prepare('SELECT DISTINCT o.* FROM orders o JOIN order_items oi ON oi.order_id=o.id WHERE oi.shop_id=? ORDER BY o.id DESC LIMIT 40').all(shopId);
   const requests = db.prepare("SELECT * FROM requests WHERE shop_id=? AND status IN ('new','quoted') ORDER BY id DESC LIMIT 30").all(shopId);
   const stats = {
     new: db.prepare("SELECT COUNT(*) c FROM orders WHERE shop_id=? AND status='new'").get(shopId).c,
@@ -821,18 +830,21 @@ app.get('/api/reorder', (req, res) => {
 });
 
 
-app.get('/api/fees', (req, res) => res.json({ delivery: setting('delivery_fee'), service: setting('service_fee') }));
+app.get('/api/fees', (req, res) => res.json({ delivery: setting('delivery_fee'), service: setting('service_fee'), multi: setting('multi_shop_fee') }));
 app.get('/api/admin/settings', (req, res) => {
   if (!need(req, res, ['admin'])) return;
-  res.json({ delivery: setting('delivery_fee'), service: setting('service_fee') });
+  res.json({ delivery: setting('delivery_fee'), service: setting('service_fee'), multi: setting('multi_shop_fee') });
 });
 app.post('/api/admin/settings', (req, res) => {
   if (!need(req, res, ['admin'])) return;
-  const d = Number((req.body || {}).delivery), s = Number((req.body || {}).service);
-  if (!(d >= 0) || !(s >= 0)) return res.status(400).json({ error: 'أرقام غير صحيحة' });
+  const b = req.body || {};
+  const d = Number(b.delivery), s = Number(b.service);
+  const m = b.multi === undefined ? setting('multi_shop_fee') : Number(b.multi);
+  if (!(d >= 0) || !(s >= 0) || !(m >= 0)) return res.status(400).json({ error: 'أرقام غير صحيحة' });
   db.prepare("INSERT INTO settings (key,value) VALUES ('delivery_fee',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(String(d));
   db.prepare("INSERT INTO settings (key,value) VALUES ('service_fee',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(String(s));
-  res.json({ delivery: d, service: s });
+  db.prepare("INSERT INTO settings (key,value) VALUES ('multi_shop_fee',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(String(m));
+  res.json({ delivery: d, service: s, multi: m });
 });
 
 app.get('/r/:code', (req, res) => {
