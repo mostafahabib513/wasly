@@ -578,9 +578,11 @@ function viewLeaderboard() {
   </div>
   <div class="card grow" style="background:linear-gradient(140deg,var(--surface),var(--accent-soft))">
     <div class="row" style="margin-bottom:6px"><h4 style="margin:0">جوائز آخر الشهر</h4>${icon('trophy', 18)}</div>
+    <div class="prize-rows">
     <div class="row small" style="padding:7px 0;border-bottom:1px solid var(--line)"><span><b>#1</b> المركز الأول</span><b>هدية + توصيل مجاني</b></div>
     <div class="row small" style="padding:7px 0;border-bottom:1px solid var(--line)"><span><b>#2</b> المركز التاني</span><b>هدية</b></div>
     <div class="row small" style="padding:7px 0"><span><b>#3</b> المركز التالت</span><b>هدية</b></div>
+    </div>
     <div class="pin-bottom"><button class="btn" data-go="#/games" style="width:100%">${icon('game', 17)} العب واكسب نقاط</button></div>
   </div></div>`;
 }
