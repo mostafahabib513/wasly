@@ -39,6 +39,19 @@ const FEE_DEFAULTS = { delivery_fee: '10', service_fee: '2.5', multi_shop_fee: '
 for (const [k, v] of Object.entries(FEE_DEFAULTS)) db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?,?)').run(k, v);
 db.prepare("UPDATE settings SET value='2.5' WHERE key='service_fee' AND value IN ('2','2.0')").run();
 const setting = (k) => { const r = db.prepare('SELECT value FROM settings WHERE key=?').get(k); return Number(r ? r.value : FEE_DEFAULTS[k]); };
+const DEFAULT_TIERS = [{ max: 2, fee: 10 }, { max: 5, fee: 15 }, { max: 10, fee: 25 }, { max: 15, fee: 35 }];
+db.prepare('INSERT OR IGNORE INTO settings (key,value) VALUES (?,?)').run('delivery_tiers', JSON.stringify(DEFAULT_TIERS));
+const deliveryTiers = () => {
+  const r = db.prepare("SELECT value FROM settings WHERE key='delivery_tiers'").get();
+  try {
+    const a = JSON.parse(r ? r.value : '[]');
+    if (!Array.isArray(a) || !a.length) return DEFAULT_TIERS;
+    return a.map((x) => ({ max: Math.max(0, Number(x.max) || 0), fee: Math.max(0, Number(x.fee) || 0) })).sort((x, y) => x.max - y.max);
+  } catch (e) { return DEFAULT_TIERS; }
+};
+const feeForKm = (km) => { const k = Math.max(0, Number(km) || 0); for (const t of deliveryTiers()) if (k <= t.max) return t.fee; return null; };
+const maxDeliveryKm = () => deliveryTiers().reduce((a, t) => Math.max(a, t.max), 0);
+const kmOf = (shopId) => { const s = db.prepare('SELECT distance_km FROM shops WHERE id=?').get(Number(shopId)); return s ? Number(s.distance_km) || 0 : 0; };
 const now = () => Date.now();
 const day = () => new Date().toISOString().slice(0, 10);
 const hash = (p) => crypto.scryptSync(String(p), 'wasly', 32).toString('hex');
@@ -205,9 +218,12 @@ app.get('/api/catalog', (req, res) => {
   const shops = db.prepare('SELECT * FROM shops ORDER BY sort').all();
   const counts = db.prepare('SELECT section_id, COUNT(*) c FROM shops GROUP BY section_id').all();
   const cmap = Object.fromEntries(counts.map(c => [c.section_id, c.c]));
+  const tiers = deliveryTiers();
   res.json({
     sections: sections.map(s => ({ ...s, count: cmap[s.id] || 0, shops: shops.filter(x => x.section_id === s.id) })),
-    shops,
+    shops: shops.map(s => ({ ...s, delivery: feeForKm(s.distance_km), in_range: feeForKm(s.distance_km) !== null })),
+    tiers,
+    max_km: maxDeliveryKm(),
   });
 });
 
@@ -270,7 +286,10 @@ app.post('/api/orders', (req, res) => {
   if (!rows.length) return res.status(400).json({ error: 'مفيش أصناف صحيحة' });
   const shopsCount = shopIds.size;
   const multiFee = shopsCount > 1 ? setting('multi_shop_fee') : 0;
-  const delivery = setting('delivery_fee') + multiFee;
+  const farKm = [...shopIds].reduce((m, id) => Math.max(m, kmOf(id)), 0);
+  const baseDelivery = feeForKm(farKm);
+  if (baseDelivery === null) return res.status(400).json({ error: 'في محل في سلتك بره نطاق التوصيل (أقصى ' + maxDeliveryKm() + ' كم)' });
+  const delivery = baseDelivery + multiFee;
   const service = setting('service_fee');
   const discount = 0;
   const total = subtotal + delivery + service;
@@ -419,7 +438,7 @@ app.post('/api/requests/:id/confirm', (req, res) => {
   if (r.status !== 'quoted') return res.status(400).json({ error: 'الطلب مش مستني موافقة' });
   const address = String((req.body.address || req.user.address || '')).trim();
   if (address.length < 6) return res.status(400).json({ error: 'اكتب عنوان التوصيل بالتفصيل' });
-  const delivery = setting('delivery_fee'), service = setting('service_fee');
+  const delivery = feeForKm(kmOf(r.shop_id)) ?? setting('delivery_fee'), service = setting('service_fee');
   const subtotal = Math.round(r.price * 100) / 100;
   const total = Math.round((subtotal + delivery + service) * 100) / 100;
   const label = r.text.length > 70 ? r.text.slice(0, 70) + '…' : r.text;
@@ -624,7 +643,7 @@ app.post('/api/admin/orders', (req, res) => {
     const qty = Math.max(1, Math.min(50, Number(it.qty) || 1));
     subtotal += d.price * qty; rows.push({ d, qty });
   }
-  const delivery = setting('delivery_fee');
+  const delivery = feeForKm(shop.distance_km) ?? setting('delivery_fee');
   const service = setting('service_fee');
   const total = subtotal + delivery + service;
   const r = db.prepare(`INSERT INTO orders (code,user_id,shop_id,status,subtotal,delivery_fee,service_fee,discount,total,address,notes,payment,created_by,approval,created_at,public_token)
@@ -830,10 +849,10 @@ app.get('/api/reorder', (req, res) => {
 });
 
 
-app.get('/api/fees', (req, res) => res.json({ delivery: setting('delivery_fee'), service: setting('service_fee'), multi: setting('multi_shop_fee') }));
+app.get('/api/fees', (req, res) => res.json({ delivery: feeForKm(0) ?? setting('delivery_fee'), service: setting('service_fee'), multi: setting('multi_shop_fee'), tiers: deliveryTiers(), maxKm: maxDeliveryKm() }));
 app.get('/api/admin/settings', (req, res) => {
   if (!need(req, res, ['admin'])) return;
-  res.json({ delivery: setting('delivery_fee'), service: setting('service_fee'), multi: setting('multi_shop_fee') });
+  res.json({ delivery: feeForKm(0) ?? setting('delivery_fee'), service: setting('service_fee'), multi: setting('multi_shop_fee'), tiers: deliveryTiers(), maxKm: maxDeliveryKm() });
 });
 app.post('/api/admin/settings', (req, res) => {
   if (!need(req, res, ['admin'])) return;
@@ -844,7 +863,13 @@ app.post('/api/admin/settings', (req, res) => {
   db.prepare("INSERT INTO settings (key,value) VALUES ('delivery_fee',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(String(d));
   db.prepare("INSERT INTO settings (key,value) VALUES ('service_fee',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(String(s));
   db.prepare("INSERT INTO settings (key,value) VALUES ('multi_shop_fee',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(String(m));
-  res.json({ delivery: d, service: s, multi: m });
+  if (Array.isArray(b.tiers) && b.tiers.length) {
+    const clean = b.tiers.map((t) => ({ max: Math.max(0, Number(t.max) || 0), fee: Math.max(0, Number(t.fee) || 0) }))
+      .filter((t) => t.max > 0).sort((x, y) => x.max - y.max).slice(0, 8);
+    if (!clean.length) return res.status(400).json({ error: 'شرائح المسافة غير صحيحة' });
+    db.prepare("INSERT INTO settings (key,value) VALUES ('delivery_tiers',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(JSON.stringify(clean));
+  }
+  res.json({ delivery: feeForKm(0) ?? d, service: s, multi: m, tiers: deliveryTiers(), maxKm: maxDeliveryKm() });
 });
 
 app.get('/r/:code', (req, res) => {
