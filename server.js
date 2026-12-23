@@ -27,6 +27,9 @@ CREATE TABLE IF NOT EXISTS invites (token TEXT PRIMARY KEY, user_id INTEGER, exp
 CREATE TABLE IF NOT EXISTS plays (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, game TEXT, coins INTEGER, day TEXT, created_at INTEGER);
 `);
 
+try { db.exec('ALTER TABLE order_items ADD COLUMN img TEXT'); } catch (e) {}
+try { db.exec('ALTER TABLE users ADD COLUMN shop_id INTEGER'); } catch (e) {}
+db.exec(`CREATE TABLE IF NOT EXISTS requests (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT UNIQUE, user_id INTEGER NOT NULL, shop_id INTEGER, text TEXT NOT NULL, qty INTEGER DEFAULT 1, img TEXT DEFAULT '', status TEXT DEFAULT 'new', price REAL, admin_note TEXT DEFAULT '', order_id INTEGER, created_at INTEGER, quoted_at INTEGER, decided_at INTEGER)`);
 const FEE_DEFAULTS = { delivery_fee: '10', service_fee: '2.5' };
 for (const [k, v] of Object.entries(FEE_DEFAULTS)) db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?,?)').run(k, v);
 db.prepare("UPDATE settings SET value='2.5' WHERE key='service_fee' AND value IN ('2','2.0')").run();
@@ -112,7 +115,7 @@ if (DEMO_PASSWORD && !db.prepare('SELECT COUNT(*) c FROM users').get().c) {
 
 // ---------- app ----------
 const app = express();
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({ limit: '8mb' }));
 app.use(express.static(path.join(__dirname, 'public'), { maxAge: 0, etag: true }));
 
 const COIN = { order: 50, toktok: 30, game: 5 };
@@ -134,7 +137,7 @@ function need(req, res, roles) {
   if (roles && !roles.includes(req.user.role)) { res.status(403).json({ error: 'مش مسموح' }); return false; }
   return true;
 }
-const publicUser = (u) => ({ id: u.id, phone: u.phone, name: u.name, role: u.role, address: u.address, coins: u.coins });
+const publicUser = (u) => ({ id: u.id, phone: u.phone, name: u.name, role: u.role, address: u.address, coins: u.coins, shop_id: u.shop_id || null });
 const masked = (phone) => phone ? phone.slice(0, 3) + '*****' + phone.slice(-2) : '';
 
 // ----- auth -----
@@ -210,17 +213,17 @@ function haversine(a, b) {
   return 2 * R * Math.asin(Math.sqrt(x));
 }
 function orderView(o, withItems = true, viewer = null) {
-  const shop = db.prepare('SELECT name, img FROM shops WHERE id=?').get(o.shop_id);
+  const shop = o.shop_id ? db.prepare('SELECT name, img FROM shops WHERE id=?').get(o.shop_id) : null;
   const courier = o.courier_id ? db.prepare('SELECT id, name, phone, lat, lng, loc_at FROM users WHERE id=?').get(o.courier_id) : null;
   const active = ['accepted', 'picked', 'on_way'].includes(o.status);
   const allowLoc = !!viewer && (viewer.role === 'admin' || (active && (viewer.id === o.user_id || viewer.id === o.courier_id)));
   const live = allowLoc && courier && courier.lat && active;
   const km = live ? haversine({ lat: courier.lat, lng: courier.lng }, DEST) : null;
   const eta = live ? Math.max(1, Math.ceil((km / 20) * 60)) : null;
-  const items = withItems ? db.prepare('SELECT oi.name, oi.price, oi.qty, i.img FROM order_items oi LEFT JOIN items i ON i.id = oi.item_id WHERE oi.order_id=?').all(o.id) : [];
+  const items = withItems ? db.prepare("SELECT oi.name, oi.price, oi.qty, COALESCE(NULLIF(oi.img,''), i.img) AS img FROM order_items oi LEFT JOIN items i ON i.id = oi.item_id WHERE oi.order_id=?").all(o.id) : [];
   const customer = db.prepare('SELECT name, phone FROM users WHERE id=?').get(o.user_id);
   return {
-    ...o, shop_name: shop ? shop.name : '', shop_img: shop ? shop.img : '', items,
+    ...o, shop_name: shop ? shop.name : 'طلب خاص', shop_img: shop ? shop.img : '/img/cover-market.jpg', items,
     courier: courier ? { id: courier.id, name: courier.name, phone: courier.phone, photo: '/img/courier' + (courier.id % 3) + '.jpg', rating: 4.8, trips: 128, lat: allowLoc ? courier.lat : null, lng: allowLoc ? courier.lng : null, loc_at: allowLoc ? courier.loc_at : null } : null,
     tracking: allowLoc && active, eta, eta_km: km ? Math.round(km * 10) / 10 : null, server_now: now(), dest: DEST,
     customer_name: customer ? customer.name : '',
@@ -256,7 +259,7 @@ app.post('/api/orders', (req, res) => {
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
     .run(code('W'), req.user.id, shop.id, 'new', subtotal, delivery, service, discount, total, String(address).trim(), String(notes || ''), 'cash', 'customer', 'none', now(), ptoken());
   const oid = Number(r.lastInsertRowid);
-  for (const { item, qty, unit, label } of rows) db.prepare('INSERT INTO order_items (order_id,item_id,name,price,qty) VALUES (?,?,?,?,?)').run(oid, item.id, label, unit, qty);
+  for (const { item, qty, unit, label } of rows) db.prepare('INSERT INTO order_items (order_id,item_id,name,price,qty,img) VALUES (?,?,?,?,?,?)').run(oid, item.id, label, unit, qty, item.img || '');
   res.json({ order: orderView(db.prepare('SELECT * FROM orders WHERE id=?').get(oid)) });
 });
 
@@ -327,7 +330,92 @@ app.get('/api/leaderboard', (req, res) => {
   res.json({ rows, rank: idx + 1, mine: mine.pts, gap: above ? above.pts - mine.pts : 0, month_start: ms, players: rows.length });
 });
 
+// ----- custom requests: the customer writes what he wants, the shop/admin prices it -----
+const REQ_LABEL = { new: 'محتاج تسعير', quoted: 'مستني موافقة العميل', accepted: 'اتحول لأوردر', rejected: 'مرفوض', cancelled: 'ملغي' };
+function requestView(r, viewer) {
+  const shop = r.shop_id ? db.prepare('SELECT name, img FROM shops WHERE id=?').get(r.shop_id) : null;
+  const u = db.prepare('SELECT name, phone FROM users WHERE id=?').get(r.user_id);
+  return {
+    ...r, status_label: REQ_LABEL[r.status] || r.status,
+    shop_name: shop ? shop.name : 'أي محل',
+    shop_img: shop ? shop.img : '/img/cover-market.jpg',
+    customer_name: u ? u.name : '',
+    customer_phone: viewer && viewer.role === 'admin' && u ? masked(u.phone) : '',
+  };
+}
+app.post('/api/requests', (req, res) => {
+  if (!need(req, res)) return;
+  const { shopId, text, qty, img } = req.body || {};
+  const body = String(text || '').trim();
+  if (body.length < 4) return res.status(400).json({ error: 'اكتب طلبك بالتفصيل' });
+  if (body.length > 400) return res.status(400).json({ error: 'الوصف طويل أوي — اختصره شوية' });
+  const image = String(img || '');
+  if (image && !/^data:image\/(jpeg|png|webp);base64,/.test(image)) return res.status(400).json({ error: 'الصورة مش مقروءة' });
+  if (image.length > 1400000) return res.status(400).json({ error: 'الصورة كبيرة — جرّب صورة أصغر' });
+  let sid = Number(shopId) || null;
+  if (sid && !db.prepare('SELECT id FROM shops WHERE id=?').get(sid)) sid = null;
+  const r = db.prepare('INSERT INTO requests (code,user_id,shop_id,text,qty,img,status,created_at) VALUES (?,?,?,?,?,?,?,?)')
+    .run(code('R'), req.user.id, sid, body, Math.max(1, Math.min(50, Number(qty) || 1)), image, 'new', now());
+  res.json({ request: requestView(db.prepare('SELECT * FROM requests WHERE id=?').get(Number(r.lastInsertRowid)), req.user) });
+});
+app.get('/api/requests', (req, res) => {
+  if (!need(req, res)) return;
+  const rows = req.user.role === 'admin'
+    ? db.prepare("SELECT * FROM requests ORDER BY CASE status WHEN 'new' THEN 0 WHEN 'quoted' THEN 1 ELSE 2 END, id DESC LIMIT 60").all()
+    : db.prepare('SELECT * FROM requests WHERE user_id=? ORDER BY id DESC LIMIT 30').all(req.user.id);
+  res.json({ requests: rows.map((x) => requestView(x, req.user)) });
+});
+app.post('/api/requests/:id/quote', (req, res) => {
+  if (!need(req, res, ['admin'])) return;
+  const r = db.prepare('SELECT * FROM requests WHERE id=?').get(Number(req.params.id));
+  if (!r) return res.status(404).json({ error: 'الطلب مش موجود' });
+  if (!['new', 'quoted'].includes(r.status)) return res.status(400).json({ error: 'الطلب اتقفل خلاص' });
+  const price = Math.round((Number(req.body.price) || 0) * 100) / 100;
+  if (!(price > 0)) return res.status(400).json({ error: 'اكتب سعر صحيح' });
+  db.prepare("UPDATE requests SET status='quoted', price=?, admin_note=?, quoted_at=? WHERE id=?")
+    .run(price, String((req.body.note || '')).slice(0, 200), now(), r.id);
+  res.json({ request: requestView(db.prepare('SELECT * FROM requests WHERE id=?').get(r.id), req.user) });
+});
+app.post('/api/requests/:id/reject', (req, res) => {
+  if (!need(req, res, ['admin'])) return;
+  const r = db.prepare('SELECT * FROM requests WHERE id=?').get(Number(req.params.id));
+  if (!r) return res.status(404).json({ error: 'الطلب مش موجود' });
+  if (!['new', 'quoted'].includes(r.status)) return res.status(400).json({ error: 'الطلب اتقفل خلاص' });
+  db.prepare("UPDATE requests SET status='rejected', admin_note=?, decided_at=? WHERE id=?")
+    .run(String((req.body.note || 'مش متوفر دلوقتي')).slice(0, 200), now(), r.id);
+  res.json({ request: requestView(db.prepare('SELECT * FROM requests WHERE id=?').get(r.id), req.user) });
+});
+app.post('/api/requests/:id/cancel', (req, res) => {
+  if (!need(req, res)) return;
+  const r = db.prepare('SELECT * FROM requests WHERE id=?').get(Number(req.params.id));
+  if (!r || (r.user_id !== req.user.id && req.user.role !== 'admin')) return res.status(404).json({ error: 'الطلب مش موجود' });
+  if (['accepted', 'rejected', 'cancelled'].includes(r.status)) return res.status(400).json({ error: 'الطلب اتقفل خلاص' });
+  db.prepare("UPDATE requests SET status='cancelled', decided_at=? WHERE id=?").run(now(), r.id);
+  res.json({ ok: true });
+});
+app.post('/api/requests/:id/confirm', (req, res) => {
+  if (!need(req, res)) return;
+  const r = db.prepare('SELECT * FROM requests WHERE id=?').get(Number(req.params.id));
+  if (!r || r.user_id !== req.user.id) return res.status(404).json({ error: 'الطلب مش موجود' });
+  if (r.status !== 'quoted') return res.status(400).json({ error: 'الطلب مش مستني موافقة' });
+  const address = String((req.body.address || req.user.address || '')).trim();
+  if (address.length < 6) return res.status(400).json({ error: 'اكتب عنوان التوصيل بالتفصيل' });
+  const delivery = setting('delivery_fee'), service = setting('service_fee');
+  const subtotal = Math.round(r.price * 100) / 100;
+  const total = Math.round((subtotal + delivery + service) * 100) / 100;
+  const label = r.text.length > 70 ? r.text.slice(0, 70) + '…' : r.text;
+  const o = db.prepare(`INSERT INTO orders (code,user_id,shop_id,status,subtotal,delivery_fee,service_fee,discount,total,address,notes,payment,created_by,approval,created_at,public_token)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+    .run(code('W'), req.user.id, r.shop_id || null, 'new', subtotal, delivery, service, 0, total, address, 'طلب خاص: ' + r.text.slice(0, 180), 'cash', 'request', 'none', now(), ptoken());
+  const oid = Number(o.lastInsertRowid);
+  db.prepare('INSERT INTO order_items (order_id,item_id,name,price,qty,img) VALUES (?,?,?,?,?,?)')
+    .run(oid, null, label, subtotal, Math.max(1, Number(r.qty) || 1), r.img || '');
+  db.prepare("UPDATE requests SET status='accepted', order_id=?, decided_at=? WHERE id=?").run(oid, now(), r.id);
+  res.json({ order: orderView(db.prepare('SELECT * FROM orders WHERE id=?').get(oid), true, req.user), request_id: r.id });
+});
+
 // ----- toktok -----
+
 const PLACES = ['السوق', 'المستشفى', 'المدرسة', 'البيت', 'المزلقان', 'محطة القطار'];
 app.post('/api/toktok/quote', (req, res) => {
   if (!need(req, res)) return;
@@ -410,6 +498,79 @@ app.post('/api/courier/orders/:id/status', (req, res) => {
   res.json({ ok: true, order: orderView(db.prepare('SELECT * FROM orders WHERE id=?').get(o.id)) });
 });
 
+// ----- restaurant owners: every query is scoped to the owner's own shop -----
+function ownerShopId(req) {
+  if (req.user.role === 'admin') return Number(req.query.shopId || (req.body && req.body.shopId) || 0) || null;
+  return req.user.shop_id ? Number(req.user.shop_id) : null;
+}
+app.get('/api/owner/summary', (req, res) => {
+  if (!need(req, res, ['owner', 'admin'])) return;
+  const shopId = ownerShopId(req);
+  if (!shopId) return res.status(400).json({ error: 'الحساب ده مش مربوط بمحل' });
+  const shop = db.prepare('SELECT * FROM shops WHERE id=?').get(shopId);
+  if (!shop) return res.status(404).json({ error: 'المحل مش موجود' });
+  const orders = db.prepare('SELECT * FROM orders WHERE shop_id=? ORDER BY id DESC LIMIT 40').all(shopId);
+  const requests = db.prepare("SELECT * FROM requests WHERE shop_id=? AND status IN ('new','quoted') ORDER BY id DESC LIMIT 30").all(shopId);
+  const stats = {
+    new: db.prepare("SELECT COUNT(*) c FROM orders WHERE shop_id=? AND status='new'").get(shopId).c,
+    active: db.prepare("SELECT COUNT(*) c FROM orders WHERE shop_id=? AND status IN ('accepted','picked','on_way')").get(shopId).c,
+    deliveredToday: db.prepare("SELECT COUNT(*) c FROM orders WHERE shop_id=? AND status='delivered' AND delivered_at > ?").get(shopId, now() - 864e5).c,
+    salesToday: db.prepare("SELECT COALESCE(SUM(total),0) s FROM orders WHERE shop_id=? AND status='delivered' AND delivered_at > ?").get(shopId, now() - 864e5).s,
+  };
+  res.json({ shop, orders: orders.map((o) => orderView(o, true, req.user)), requests: requests.map((r) => requestView(r, req.user)), stats });
+});
+app.post('/api/owner/orders/:id/status', (req, res) => {
+  if (!need(req, res, ['owner', 'admin'])) return;
+  const shopId = ownerShopId(req);
+  if (!shopId) return res.status(400).json({ error: 'الحساب ده مش مربوط بمحل' });
+  const o = db.prepare('SELECT * FROM orders WHERE id=? AND shop_id=?').get(Number(req.params.id), shopId);
+  if (!o) return res.status(404).json({ error: 'الطلب مش موجود في محلك' });
+  const next = String((req.body || {}).status || '');
+  if (!['accepted', 'cancelled'].includes(next)) return res.status(400).json({ error: 'حالة غير معروفة' });
+  if (['delivered', 'cancelled'].includes(o.status)) return res.status(400).json({ error: 'الطلب اتقفل خلاص' });
+  if (next === 'accepted') db.prepare("UPDATE orders SET status='accepted', accepted_at=? WHERE id=? AND shop_id=?").run(now(), o.id, shopId);
+  else db.prepare("UPDATE orders SET status='cancelled', cancelled_at=? WHERE id=? AND shop_id=?").run(now(), o.id, shopId);
+  res.json({ ok: true, order: orderView(db.prepare('SELECT * FROM orders WHERE id=?').get(o.id), true, req.user) });
+});
+app.post('/api/owner/requests/:id/quote', (req, res) => {
+  if (!need(req, res, ['owner', 'admin'])) return;
+  const shopId = ownerShopId(req);
+  const r = db.prepare('SELECT * FROM requests WHERE id=?').get(Number(req.params.id));
+  if (!r) return res.status(404).json({ error: 'الطلب مش موجود' });
+  if (req.user.role === 'owner' && (!shopId || r.shop_id !== shopId)) return res.status(403).json({ error: 'الطلب ده مش لمحلك' });
+  if (!['new', 'quoted'].includes(r.status)) return res.status(400).json({ error: 'الطلب اتقفل خلاص' });
+  const price = Math.round((Number((req.body || {}).price) || 0) * 100) / 100;
+  if (!(price > 0)) return res.status(400).json({ error: 'اكتب سعر صحيح' });
+  db.prepare("UPDATE requests SET status='quoted', price=?, admin_note=?, quoted_at=? WHERE id=?").run(price, String((req.body.note || '')).slice(0, 200), now(), r.id);
+  res.json({ request: requestView(db.prepare('SELECT * FROM requests WHERE id=?').get(r.id), req.user) });
+});
+app.post('/api/owner/requests/:id/reject', (req, res) => {
+  if (!need(req, res, ['owner', 'admin'])) return;
+  const shopId = ownerShopId(req);
+  const r = db.prepare('SELECT * FROM requests WHERE id=?').get(Number(req.params.id));
+  if (!r) return res.status(404).json({ error: 'الطلب مش موجود' });
+  if (req.user.role === 'owner' && (!shopId || r.shop_id !== shopId)) return res.status(403).json({ error: 'الطلب ده مش لمحلك' });
+  if (!['new', 'quoted'].includes(r.status)) return res.status(400).json({ error: 'الطلب اتقفل خلاص' });
+  db.prepare("UPDATE requests SET status='rejected', admin_note=?, decided_at=? WHERE id=?").run(String((req.body.note || 'مش متوفر دلوقتي')).slice(0, 200), now(), r.id);
+  res.json({ request: requestView(db.prepare('SELECT * FROM requests WHERE id=?').get(r.id), req.user) });
+});
+
+// ----- courier pool: a new order shows up for every courier the moment it is placed -----
+app.get('/api/courier/pool', (req, res) => {
+  if (!need(req, res, ['courier', 'admin'])) return;
+  const rows = db.prepare("SELECT * FROM orders WHERE courier_id IS NULL AND status IN ('new','accepted') ORDER BY id DESC LIMIT 30").all();
+  res.json({ orders: rows.map((o) => { const v = orderView(o, true, req.user); return { ...v, customer_phone: '' }; }) });
+});
+app.post('/api/courier/orders/:id/claim', (req, res) => {
+  if (!need(req, res, ['courier', 'admin'])) return;
+  const o = db.prepare('SELECT * FROM orders WHERE id=?').get(Number(req.params.id));
+  if (!o) return res.status(404).json({ error: 'الطلب مش موجود' });
+  if (o.courier_id) return res.status(409).json({ error: 'حد تاني خد الطلب ده' });
+  const upd = db.prepare("UPDATE orders SET courier_id=?, status=CASE WHEN status='new' THEN 'accepted' ELSE status END, accepted_at=COALESCE(accepted_at, ?) WHERE id=? AND courier_id IS NULL").run(req.user.id, now(), o.id);
+  if (!upd.changes) return res.status(409).json({ error: 'حد تاني خد الطلب ده' });
+  res.json({ ok: true, order: orderView(db.prepare('SELECT * FROM orders WHERE id=?').get(o.id), true, req.user) });
+});
+
 // ----- admin -----
 app.get('/api/admin/summary', (req, res) => {
   if (!need(req, res, ['admin'])) return;
@@ -424,7 +585,9 @@ app.get('/api/admin/summary', (req, res) => {
     salesToday: db.prepare("SELECT COALESCE(SUM(total),0) s FROM orders WHERE status='delivered' AND delivered_at > ?").get(now() - 864e5).s,
   };
   const customers = db.prepare("SELECT id, name, phone FROM users WHERE role='customer' ORDER BY id DESC LIMIT 50").all();
-  res.json({ orders: orders.map(o => orderView(o, true, req.user)), couriers, stats, customers });
+  const requests = db.prepare("SELECT * FROM requests WHERE status IN ('new','quoted') ORDER BY id DESC LIMIT 40").all().map(r => requestView(r, req.user));
+  const owners = db.prepare("SELECT u.id, u.name, u.phone, u.shop_id, s.name shop_name FROM users u LEFT JOIN shops s ON s.id=u.shop_id WHERE u.role='owner' ORDER BY u.id DESC LIMIT 30").all();
+  res.json({ orders: orders.map(o => orderView(o, true, req.user)), couriers, stats, customers, requests, owners });
 });
 
 app.post('/api/admin/orders', (req, res) => {
@@ -750,13 +913,18 @@ app.get('/r/:code', (req, res) => {
 // admin assigns roles (customers can no longer pick a role at signup)
 app.post('/api/admin/role', (req, res) => {
   if (!need(req, res, ['admin'])) return;
-  const { phone, role } = req.body || {};
-  if (!['courier', 'customer', 'admin'].includes(String(role))) return res.status(400).json({ error: 'الدور غلط' });
-  const u = db.prepare('SELECT id, role FROM users WHERE phone=?').get(String(phone || '').trim());
+  const { phone, role, shopId } = req.body || {};
+  if (!['courier', 'customer', 'admin', 'owner'].includes(String(role))) return res.status(400).json({ error: 'الدور غلط' });
+  const u = db.prepare('SELECT id, role, shop_id FROM users WHERE phone=?').get(String(phone || '').trim());
   if (!u) return res.status(404).json({ error: 'مفيش حساب بالرقم ده — خلّيه يعمل حساب عادي الأول' });
   if (u.role === 'admin' && role !== 'admin' && u.id === req.user.id) return res.status(400).json({ error: 'مش تقدر تشيل صلاحية نفسك' });
-  db.prepare('UPDATE users SET role=? WHERE id=?').run(String(role), u.id);
-  res.json({ ok: true, user_id: u.id, role });
+  let sid = null;
+  if (role === 'owner') {
+    sid = Number(shopId) || 0;
+    if (!sid || !db.prepare('SELECT id FROM shops WHERE id=?').get(sid)) return res.status(400).json({ error: 'اختار المحل اللي هيتحكم فيه' });
+  }
+  db.prepare('UPDATE users SET role=?, shop_id=? WHERE id=?').run(String(role), sid, u.id);
+  res.json({ ok: true, user_id: u.id, role, shop_id: sid });
 });
 
 app.post('/api/admin/secure', (req, res) => {
@@ -781,6 +949,7 @@ app.get('/admin/invite/:token', (req, res) => {
 
 app.get('/admin', (req, res) => res.sendFile(path.join(__dirname, 'public', 'admin.html')));
 app.get('/courier', (req, res) => res.sendFile(path.join(__dirname, 'public', 'courier.html')));
+app.get('/owner', (req, res) => res.redirect('/#/owner'));
 app.get('*', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
 
 app.listen(PORT, () => console.log('Wasly on ' + PORT));
