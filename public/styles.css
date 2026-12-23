@@ -231,8 +231,8 @@ h1,h2,h3,h4,.addr,.nm,.sec-title h3,.btn,.seg button,.nav button span,.banner h4
 
 /* full-height screens (coins / leaderboard) */
 .vpage{display:flex;flex-direction:column;min-height:calc(100dvh - 71px)}
-#app.vfull{padding-bottom:0}
-#app.vfull.has-cart{padding-bottom:0}
+#app.vfull{padding-bottom:71px}
+#app.vfull.has-cart{padding-bottom:176px}
 #app.vfull.has-cart .vpage{min-height:calc(100dvh - 176px)}
 #app.vfull .vpage > .card:last-child{margin-bottom:0}
 .vpage > .card.grow{flex:1 1 auto;display:flex;flex-direction:column}
