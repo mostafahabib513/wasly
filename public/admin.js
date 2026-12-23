@@ -76,11 +76,12 @@ function render(){
   </div>
   <div class="card"><h4>رسوم التوصيل وخدمة التطبيق</h4>
     <div class="fees">
-      <div><div class="tiny muted" style="margin-bottom:4px">التوصيل (ج)</div><input class="input" id="fee-d" value="${num(S.fees.delivery)}" inputmode="decimal"></div>
       <div><div class="tiny muted" style="margin-bottom:4px">خدمة التطبيق (ج)</div><input class="input" id="fee-s" value="${num(S.fees.service)}" inputmode="decimal"></div>
       <div><div class="tiny muted" style="margin-bottom:4px">زيادة أكتر من محل (ج)</div><input class="input" id="fee-m" value="${num(S.fees.multi ?? 10)}" inputmode="decimal"></div>
-      <button class="btn btn-primary btn-sm" data-do="save-fees">حفظ</button>
     </div>
+    <div class="tiny muted" style="margin:12px 0 6px">سعر التوصيل بيتحدد بالمسافة — عدّل الشرائح (لحد كام كم ← بكام)</div>
+    <div id="tier-rows">${(S.fees.tiers||[]).map((t,i)=>`<div class="fees tierrow"><div><div class="tiny muted" style="margin-bottom:4px">لحد (كم)</div><input class="input tier-max" value="${num(t.max)}" inputmode="decimal"></div><div><div class="tiny muted" style="margin-bottom:4px">السعر (ج)</div><input class="input tier-fee" value="${num(t.fee)}" inputmode="decimal"></div></div>`).join('')}</div>
+    <div class="row" style="gap:8px;margin-top:10px"><button class="btn btn-ghost btn-sm" data-do="add-tier">+ شريحة</button><button class="btn btn-primary btn-sm" data-do="save-fees">حفظ</button></div>
   </div>
   <div class="card"><h4>صلاحيات الحسابات</h4>
     <div class="tiny muted" style="margin-bottom:6px">أي حد بيعمل حساب بيبقى عميل. من هنا تحوّله مندوب أو إدارة.</div>
@@ -117,6 +118,7 @@ function render(){
     if(a==='del-item'){const id=t.dataset.id;S.form.items[id]=(S.form.items[id]||0)-1;if(S.form.items[id]<=0)delete S.form.items[id];render();}
     if(a==='send-order'){sendOrder();}
     if(a==='save-fees'){saveFees();}
+    if(a==='add-tier'){addTier();}
     if(a==='save-role'){saveRole();}
     if(a==='quote'){quoteReq(t.dataset.id);}
     if(a==='reject'){rejectReq(t.dataset.id);}
@@ -162,8 +164,19 @@ async function saveRole(){
 }
 async function saveFees(){
   const toLatin=(v)=>String(v).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));
-  try{ S.fees=await api('/api/admin/settings',{method:'POST',body:{delivery:+toLatin($('#fee-d').value),service:+toLatin($('#fee-s').value),multi:+toLatin($('#fee-m').value)}});
+  const rows=[...document.querySelectorAll('.tierrow')];
+  const tiers=rows.map(r=>({max:+toLatin(r.querySelector('.tier-max').value),fee:+toLatin(r.querySelector('.tier-fee').value)})).filter(t=>t.max>0);
+  if(!tiers.length)return toast('حط شريحة واحدة على الأقل');
+  try{ S.fees=await api('/api/admin/settings',{method:'POST',body:{delivery:tiers[0].fee,service:+toLatin($('#fee-s').value),multi:+toLatin($('#fee-m').value),tiers}});
     toast('اتحفظت الرسوم');render();}catch(e){toast(e.message);}
+}
+function addTier(){
+  const box=document.getElementById('tier-rows'); if(!box)return;
+  const last=[...box.querySelectorAll('.tier-max')].map(i=>+String(i.value).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d))).pop()||0;
+  const div=document.createElement('div');
+  div.className='fees tierrow';
+  div.innerHTML='<div><div class="tiny muted" style="margin-bottom:4px">لحد (كم)</div><input class="input tier-max" value="'+num(last+5)+'" inputmode="decimal"></div><div><div class="tiny muted" style="margin-bottom:4px">السعر (ج)</div><input class="input tier-fee" value="'+num(40)+'" inputmode="decimal"></div>';
+  box.appendChild(div);
 }
 async function doAssign(orderId,courierId){
   try{await api('/api/admin/orders/'+orderId+'/assign',{method:'POST',body:{courierId:+courierId}});await load();render();toast('تم تعيين المندوب');}catch(e){toast(e.message);}
