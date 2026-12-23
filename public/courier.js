@@ -9,7 +9,7 @@ function toast(m){document.querySelectorAll('.toast').forEach(t=>t.remove());con
 async function boot(){
   try{const m=await api('/api/me');S.me=m.user;}catch(e){S.me=null;}
   if(!S.me){document.body.innerHTML=`<div style="padding:40px 22px;max-width:420px;margin:0 auto"><h2>شاشة المندوب</h2>
-    <div class="field"><label>الموبايل</label><input class="input" id="p" value="01111111111"></div>
+    <div class="field"><label>الموبايل</label><input class="input" id="p" inputmode="numeric" placeholder="01xxxxxxxxx"></div>
     <div class="field"><label>الباسورد</label><input class="input" id="w" type="password"></div>
     <button class="btn btn-primary" id="go">دخول</button></div>`;
     $('#go').onclick=async()=>{try{await api('/api/auth/login',{method:'POST',body:{phone:$('#p').value.trim(),password:$('#w').value}});location.reload();}catch(e){toast(e.message);}};return;}
@@ -41,6 +41,7 @@ function render(){
   ${activeTask() ? `<div class="task-big">
     <div class="row"><div><div class="tiny muted">الأوردر الشغال</div><div class="addr">${esc(activeTask().address)}</div></div>
       <div class="tag">${LABEL[activeTask().status]||activeTask().status}</div></div>
+    ${activeTask().items.length?`<div class="ordthumbs">${activeTask().items.slice(0,5).map(i=>`<img src="${i.img||''}" alt="${esc(i.name)}">`).join('')}${activeTask().items.length>5?`<span class="more">+${num(activeTask().items.length-5)}</span>`:''}</div>`:''}
     <div id="cmap" style="margin-top:12px"></div>
     <div class="row" style="gap:8px">
       <a class="btn btn-ghost btn-sm" style="flex:1" href="tel:${esc(activeTask().customer_phone||'')}">${icon('phone',16)} العميل</a>
@@ -49,8 +50,11 @@ function render(){
     </div></div>` : ''}
   <div class="sec-title"><h3>طلباتي</h3><span class="small muted">${num(S.tasks.length)}</span></div>
   ${S.tasks.length?S.tasks.map(t=>`<div class="card">
-    <div class="row"><div><div style="font-weight:600">${esc(t.code)} · ${esc(t.shop_name)}</div>
-      <div class="tiny muted" style="margin-top:3px">${esc(t.address)}</div></div><div class="tag">${LABEL[t.status]||t.status}</div></div>
+    <div class="row"><div class="ordhead">
+      <img class="shopthumb" src="${t.shop_img||''}" alt="">
+      <div style="min-width:0"><div style="font-weight:600">${esc(t.code)} · ${esc(t.shop_name)}</div>
+      <div class="tiny muted" style="margin-top:3px">${esc(t.address)}</div></div></div><div class="tag">${LABEL[t.status]||t.status}</div></div>
+    ${t.items.length?`<div class="ordthumbs">${t.items.slice(0,5).map(i=>`<img src="${i.img||''}" alt="${esc(i.name)}">`).join('')}${t.items.length>5?`<span class="more">+${num(t.items.length-5)}</span>`:''}</div>`:''}
     <div class="small" style="margin:8px 0">${t.items.map(i=>esc(i.name)+' ('+num(i.qty)+')').join(' · ')}</div>
     <div class="row"><span class="pill">${money(t.total)} كاش</span>
       <button class="btn btn-primary btn-sm" data-next="${t.id}" data-st="${t.status==='accepted'?'picked':t.status==='picked'?'on_way':'delivered'}">${
