@@ -241,3 +241,6 @@ h1,h2,h3,h4,.addr,.nm,.sec-title h3,.btn,.seg button,.nav button span,.banner h4
 .fill-empty .ic{width:56px;height:56px;border-radius:20px;background:var(--surface-3);display:grid;place-items:center;color:var(--muted)}
 .fill-empty b{color:var(--text);font-size:14px}
 .pin-bottom{margin-top:auto;padding-top:14px}
+
+.prize-rows{flex:1 1 auto;display:flex;flex-direction:column;justify-content:space-evenly;min-height:96px}
+.pin-bottom .btn{background:var(--brand);color:var(--brand-ink);border-color:transparent}
