@@ -761,19 +761,11 @@ app.post('/api/admin/role', (req, res) => {
 
 app.post('/api/admin/secure', (req, res) => {
   if (!need(req, res, ['admin'])) return;
-  const demo = ['01111111111', '01222222222', '01333333333', '01012345678'];
-  for (const ph of demo) {
-    const u = db.prepare('SELECT id FROM users WHERE phone=?').get(ph);
-    if (u && u.id !== req.user.id) {
-      db.prepare('DELETE FROM sessions WHERE user_id=?').run(u.id);
-      db.prepare('DELETE FROM users WHERE id=?').run(u.id);
-    }
-  }
   db.prepare("UPDATE users SET role='admin' WHERE id=?").run(req.user.id);
   const token = crypto.randomBytes(18).toString('base64url');
   db.prepare('INSERT INTO invites (token, user_id, expires_at, used) VALUES (?,?,?,0)').run(token, req.user.id, now() + 7 * 864e5);
   db.prepare('DELETE FROM sessions WHERE user_id=?').run(req.user.id);
-  res.json({ ok: true, invite: '/admin/invite/' + token, expires_in_days: 7, demo_removed: demo.length });
+  res.json({ ok: true, invite: '/admin/invite/' + token, expires_in_days: 7 });
 });
 
 app.get('/admin/invite/:token', (req, res) => {
@@ -792,7 +784,3 @@ app.get('/courier', (req, res) => res.sendFile(path.join(__dirname, 'public', 'c
 app.get('*', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
 
 app.listen(PORT, () => console.log('Wasly on ' + PORT));
-
-// deploy marker (storage test) 1798019394
-
-// deploy marker 2 1798019697
