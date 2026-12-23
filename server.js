@@ -513,6 +513,41 @@ app.get('/api/healthz', (req, res) => res.json({
   orders: db.prepare('SELECT COUNT(*) c FROM orders').get().c, storage: storageInfo(),
 }));
 
+// ----- portable data export / import (admin) -----
+// Render's free plan wipes the database file on every deploy and every restart.
+// Export the whole database to a JSON file before a deploy, import it back after.
+const TABLES = ['users', 'sections', 'shops', 'items', 'orders', 'order_items', 'trips', 'coin_log', 'settings', 'invites', 'plays'];
+app.get('/api/admin/export', (req, res) => {
+  if (!need(req, res, ['admin'])) return;
+  const tables = {};
+  for (const t of TABLES) tables[t] = db.prepare('SELECT * FROM ' + t).all();
+  const counts = {}; for (const t of TABLES) counts[t] = tables[t].length;
+  res.json({ taken_at: Date.now(), counts, tables });
+});
+app.post('/api/admin/import', (req, res) => {
+  if (!need(req, res, ['admin'])) return;
+  const data = (req.body || {}).tables;
+  if (!data || typeof data !== 'object') return res.status(400).json({ error: 'مفيش بيانات' });
+  const counts = {};
+  db.exec('BEGIN');
+  try {
+    for (const t of TABLES.slice().reverse()) db.exec('DELETE FROM ' + t);
+    for (const t of TABLES) {
+      const rows = Array.isArray(data[t]) ? data[t] : [];
+      counts[t] = rows.length;
+      if (!rows.length) continue;
+      const cols = Object.keys(rows[0]);
+      const st = db.prepare(`INSERT INTO ${t} (${cols.join(',')}) VALUES (${cols.map(() => '?').join(',')})`);
+      for (const r of rows) st.run(...cols.map((c) => (r[c] === undefined ? null : r[c])));
+    }
+    db.exec('COMMIT');
+  } catch (e) {
+    try { db.exec('ROLLBACK'); } catch (e2) {}
+    return res.status(500).json({ error: 'فشل الاستيراد: ' + e.message });
+  }
+  res.json({ ok: true, counts });
+});
+
 // ----- manual backup / restore (admin) -----
 // Render's free plan has no persistent disk: the database file is wiped on every
 // deploy or restart. These two endpoints let the admin take the database out
