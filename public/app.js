@@ -106,6 +106,7 @@ function render() {
   const appEl = $('#app');
   appEl.innerHTML = html + (S.me ? nav(r) : '') + (S.me && !hideBar ? cartBar() : '');
   appEl.classList.toggle('has-cart', !!(S.me && !hideBar && cartCount()));
+  appEl.classList.toggle('vfull', r === '#/coins' || r === '#/leaderboard');
   afterRender(r);
 }
 document.addEventListener('click', (e) => {
