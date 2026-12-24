@@ -5,13 +5,14 @@
   "description": "Wasly delivery app",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node durable.js && node server.js"
   },
   "engines": {
     "node": ">=22"
   },
   "dependencies": {
     "express": "^4.21.2",
+    "pg": "^8.23.1",
     "puppeteer-core": "^26.3.0"
   }
 }
