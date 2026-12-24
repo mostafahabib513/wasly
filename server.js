@@ -824,7 +824,7 @@ const storageInfo = () => {
   try { fs.accessSync(path.dirname(DB_PATH), fs.constants.W_OK); writable = true; } catch (e) {}
   let bytes = 0;
   try { bytes = fs.statSync(DB_PATH).size; } catch (e) {}
-  return { engine: 'sqlite (node:sqlite)', durable: !!process.env.DB_PATH, path: DB_PATH, dir_writable: writable, bytes, booted_at: BOOTED_AT };
+  return { engine: 'sqlite (node:sqlite)', durable: !!process.env.DATABASE_URL, path: DB_PATH, dir_writable: writable, bytes, booted_at: BOOTED_AT };
 };
 app.get('/api/healthz', (req, res) => res.json({
   ok: true, store: 'sqlite', users: db.prepare('SELECT COUNT(*) c FROM users').get().c,
@@ -1102,4 +1102,5 @@ app.get('/courier', (req, res) => res.sendFile(path.join(__dirname, 'public', 'c
 app.get('/owner', (req, res) => res.redirect('/#/owner'));
 app.get('*', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
 
-app.listen(PORT, () => console.log('Wasly on ' + PORT));
+const mirror = require('./durable').startMirror({ dbPath: DB_PATH, checkpoint: () => db.exec('PRAGMA wal_checkpoint(TRUNCATE)') });
+app.listen(PORT, () => console.log('Wasly on ' + PORT + (mirror.enabled ? ' · mirroring to Postgres' : ' · local sqlite only')));
