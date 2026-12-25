@@ -829,6 +829,7 @@ const storageInfo = () => {
 app.get('/api/healthz', (req, res) => res.json({
   ok: true, store: 'sqlite', users: db.prepare('SELECT COUNT(*) c FROM users').get().c,
   orders: db.prepare('SELECT COUNT(*) c FROM orders').get().c, storage: storageInfo(),
+  mirror: mirror.info,
 }));
 
 // ----- portable data export / import (admin) -----
