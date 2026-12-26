@@ -516,8 +516,11 @@ function viewShop(id) {
   <button class="reqbtn" data-act="req-open" data-shop="${shop.id}">${icon('plus', 17)} مش لاقي طلبك في ${esc(shop.name)}؟ اكتبه وإحنا نجيبهولك</button>
   <div class="shopbar">
     <div class="ssearch">${icon('search', 18)}<input id="sq" placeholder="دوّر في ${esc(shop.name)}…" value="${esc(S.shopQ || '')}"></div>
+    <div class="sortchips cats">
+      ${['الكل', ...new Set(items.map((it) => it.cat).filter(Boolean))].map((c) => `<button class="schip ${((S.shopCat || 'الكل') === c) ? 'on' : ''}" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}
+    </div>
     <div class="sortchips">
-      ${[['default', 'الكل'], ['cheap', 'الأرخص'], ['pricey', 'الأغلى']].map(([k, l]) => `<button class="schip ${(S.shopSort || 'default') === k ? 'on' : ''}" data-sort="${k}">${l}</button>`).join('')}
+      ${[['default', 'الأرخص'], ['pricey', 'الأغلى']].map(([k, l]) => `<button class="schip ${(S.shopSort || 'default') === k ? 'on' : ''}" data-sort="${k}">${l}</button>`).join('')}
       <span class="tag" style="margin-inline-start:auto">${num(items.length)} صنف</span>
     </div>
   </div>
@@ -528,6 +531,7 @@ function viewShop(id) {
 function shopItemsHTML(shop, items) {
   const q = (S.shopQ || '').trim();
   let list = items.slice();
+  if (S.shopCat && S.shopCat !== 'الكل') list = list.filter((it) => (it.cat || '') === S.shopCat);
   if (q) list = list.filter((it) => (it.name + ' ' + (it.unit || '')).includes(q) || it.name.replace(/[أإآ]/g, 'ا').includes(q.replace(/[أإآ]/g, 'ا')));
   if (S.shopSort === 'cheap') list.sort((a, b) => a.price - b.price);
   if (S.shopSort === 'pricey') list.sort((a, b) => b.price - a.price);
@@ -1446,7 +1450,7 @@ let MAP = null, POLL = null;
 async function ensureData(r) {
   const k = () => r.split('/')[2];
   if (r === '#/home' && S.me && !S.daily) { api('/api/daily').then((d) => { S.daily = d; render(); }).catch(() => {}); }
-  if (r.startsWith('#/shop/')) { const id = k(); if (S.shopKey !== id) { S.shopKey = id; S.shopQ = ''; S.shopSort = 'default'; } if (!S.data['shop:' + id]) { S.data['shop:' + id] = await api('/api/shops/' + id); render(); } return; }
+  if (r.startsWith('#/shop/')) { const id = k(); if (S.shopKey !== id) { S.shopKey = id; S.shopQ = ''; S.shopSort = 'default'; S.shopCat = 'الكل'; } if (!S.data['shop:' + id]) { S.data['shop:' + id] = await api('/api/shops/' + id); render(); } return; }
   if (r === '#/cart') { const shopId = Object.keys(S.cart)[0]; if (shopId && !S.data['shop:' + shopId]) { S.data['shop:' + shopId] = await api('/api/shops/' + shopId); render(); } return; }
   if (r === '#/orders') {
     const prev = S.data['requests']?.requests || [];
@@ -1578,6 +1582,15 @@ function afterRender(r) {
       if (d && box) box.innerHTML = shopItemsHTML(d.shop, d.items);
     };
   }
+  document.querySelectorAll('[data-cat]').forEach((b) => {
+    b.onclick = () => {
+      S.shopCat = b.dataset.cat;
+      const d = S.data['shop:' + S.shopKey];
+      const box = $('#sitems');
+      if (d && box) box.innerHTML = shopItemsHTML(d.shop, d.items);
+      document.querySelectorAll('[data-cat]').forEach((x) => x.classList.toggle('on', x === b));
+    };
+  });
   document.querySelectorAll('[data-sort]').forEach((b) => {
     b.onclick = () => {
       S.shopSort = b.dataset.sort;
