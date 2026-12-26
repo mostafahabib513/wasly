@@ -372,6 +372,28 @@ function reorderCard() {
       <div><div style="font-weight:600">اطلب تاني بضغطة</div><div class="small muted" style="margin-top:2px">${esc(last.shop_name)} · ${num(last.items.reduce((a, b) => a + b.qty, 0))} صنف · ${money(last.total)}</div></div>
     </div>${icon('chev', 16)}</div></div>`;
 }
+function dailyCard() {
+  const d = S.daily;
+  if (!d) return '';
+  if (d.claimed_today) return `<div class="daily done" data-go="#/coins">
+    <div class="d-ico">${icon('coins', 20)}</div>
+    <div style="flex:1"><div class="d-t">مكافأة النهاردة اتلمت</div><div class="d-s">${d.streak ? num(d.streak) + ' يوم ورا بعض — ارجع بكرة تاخد أكتر' : 'ارجع بكرة تاخد مكافأة تانية'}</div></div>
+    ${icon('chev', 16)}</div>`;
+  return `<div class="daily">
+    <div class="d-ico">${icon('coins', 22)}</div>
+    <div style="flex:1;min-width:0"><div class="d-t">مكافأتك اليومية</div><div class="d-s">${d.next_streak > 1 ? num(d.next_streak) + ' يوم ورا بعض · ' : ''}خد ${num(d.amount)} كوينز دلوقتي</div></div>
+    <button class="d-btn" data-act="claim-daily">استلم</button>
+  </div>`;
+}
+async function claimDaily() {
+  try {
+    const r = await api('/api/daily', { method: 'POST', body: {} });
+    if (r.user) S.me = r.user;
+    S.daily = await api('/api/daily');
+    toast('+' + num(r.amount) + ' كوينز · ' + num(r.streak) + ' يوم ورا بعض');
+    render();
+  } catch (e) { toast(e.message); }
+}
 function viewHome() {
   const c = S.catalog || { sections: [], shops: [] };
   const near = [...c.shops].sort((a, b) => a.distance_km - b.distance_km).slice(0, 3);
@@ -407,6 +429,7 @@ function viewHome() {
     <button class="go" data-go="#/toktok">احجز</button>
   </div>
   ${reorderCard()}
+  ${dailyCard()}
   <div class="qa">
     <button class="qa-card primary" data-go="#/sections">
       <span class="qa-ic">${icon('bag', 21)}</span>
@@ -1240,6 +1263,7 @@ async function handleAct(act, d, e) {
     if (act === 'open-item') return openItem(d.shop, d.item);
     if (act === 'toggle-summary') { S.summaryOpen = !S.summaryOpen; render(); return; }
     if (act === 'cart-menu') return cartMenu();
+    if (act === 'claim-daily') { claimDaily(); return; }
     if (act === 'place') {
       if (!S.locOk) return needLocation('order', () => handleAct('place', d));
       const clx = cartLines();
@@ -1395,6 +1419,7 @@ async function handleAct(act, d, e) {
 let MAP = null, POLL = null;
 async function ensureData(r) {
   const k = () => r.split('/')[2];
+  if (r === '#/home' && S.me && !S.daily) { api('/api/daily').then((d) => { S.daily = d; render(); }).catch(() => {}); }
   if (r.startsWith('#/shop/')) { const id = k(); if (!S.data['shop:' + id]) { S.data['shop:' + id] = await api('/api/shops/' + id); render(); } return; }
   if (r === '#/cart') { const shopId = Object.keys(S.cart)[0]; if (shopId && !S.data['shop:' + shopId]) { S.data['shop:' + shopId] = await api('/api/shops/' + shopId); render(); } return; }
   if (r === '#/orders') {
