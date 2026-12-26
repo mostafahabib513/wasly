@@ -398,6 +398,7 @@ function viewHome() {
   const c = S.catalog || { sections: [], shops: [] };
   const near = [...c.shops].sort((a, b) => a.distance_km - b.distance_km).slice(0, 3);
   const open = c.shops.filter((s) => s.open).slice(3, 6);
+  const top = [...c.shops].sort((a, b) => (b.reviews || 0) - (a.reviews || 0)).slice(0, 8);
   return `
   <div class="hero">
     <div class="row" style="gap:10px">
@@ -445,6 +446,17 @@ function viewHome() {
   <div class="grid">
     ${c.sections.slice(0, 8).map((s) => `<div class="tile" style="--sec:${secHue(s.icon)}" data-go="#/section/${s.id}">
       <div class="ico">${icon(ICON_OF[s.icon] || 'market', 22)}</div><span>${esc(s.name.replace('قسم ', ''))}</span><span class="n">${num(s.count)} محل</span></div>`).join('')}
+  </div>
+  <div class="sec-title"><h3>الأكثر طلباً في قها</h3><a data-go="#/sections">الكل ${icon('chev', 13)}</a></div>
+  <div class="rail">
+    ${top.map((s) => {
+      const sec = (c.sections || []).find((x) => x.id === s.section_id);
+      return `<div class="railcard" style="--sec:${secHue(sec?.icon)}" data-go="#/shop/${s.id}">
+        <div class="r-ico">${icon(ICON_OF[sec?.icon] || 'market', 22)}</div>
+        <div class="r-n">${esc(s.name)}</div>
+        <div class="r-m">${num(s.minutes)} دقيقة · ${feeText(shopFee(s))}</div>
+      </div>`;
+    }).join('')}
   </div>
   <div class="sec-title"><h3>الأقرب ليك</h3><a data-go="#/sections">الكل ${icon('chev', 13)}</a></div>
   ${near.map(shopCard).join('')}
