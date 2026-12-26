@@ -330,10 +330,33 @@ app.get('/api/catalog', (req, res) => {
   });
 });
 
+const CAT_RULES = [
+  ['ساندوتشات', ['ساندوتش', 'شاورما', 'برجر', 'توست']],
+  ['فطير', ['فطير', 'مشلتت']],
+  ['مشويات', ['مشوي', 'مشوية', 'كباب', 'كفتة', 'سجق', 'طرب', 'كبدة', 'ريش', 'شيش']],
+  ['فراخ', ['فراخ', 'دجاج']],
+  ['لحوم', ['لحمة', 'لحم', 'كندوز', 'بتلو', 'ضاني']],
+  ['أسماك', ['سمك', 'بلطي', 'بوري', 'جمبري']],
+  ['حلويات', ['حلو', 'كنافة', 'بسبوسة', 'كيك', 'تورتة', 'بسكويت', 'شوكولاتة']],
+  ['مشروبات', ['عصير', 'مشروب', 'شاي', 'قهوة', 'نسكافيه', 'كولا', 'مياه', 'بيبسي']],
+  ['فطار', ['فول', 'طعمية', 'بيض', 'بسطرمة', 'جبنة', 'عيش', 'فطار']],
+  ['بقالة', ['أرز', 'سكر', 'زيت', 'مكرونة', 'دقيق', 'ملح', 'لبن', 'معلبات', 'صلصة']],
+  ['منظفات', ['صابون', 'منظف', 'كلور', 'مسحوق', 'فيري', 'شامبو']],
+  ['مجمدات', ['مجمد', 'بسلة', 'ملوخية', 'بامية']],
+  ['تسالي', ['مكسرات', 'تسالي', 'لب', 'سوداني', 'فشار', 'شيبسي']],
+  ['دوا', ['دوا', 'دواء', 'أقراص', 'شراب', 'فيتامين', 'كمامة', 'شاش']],
+  ['أدوات منزلية', ['حلة', 'طاسة', 'كوب', 'طبق', 'معلقة', 'مقص', 'سكينة']],
+];
+function catOf(name) {
+  const n = String(name || '');
+  for (const [cat, keys] of CAT_RULES) if (keys.some((k) => n.includes(k))) return cat;
+  return 'أصناف تانية';
+}
+
 app.get('/api/shops/:id', (req, res) => {
   const shop = db.prepare('SELECT s.*, sec.name section_name, sec.icon FROM shops s JOIN sections sec ON sec.id=s.section_id WHERE s.id=?').get(Number(req.params.id));
   if (!shop) return res.status(404).json({ error: 'المحل مش موجود' });
-  const items = db.prepare('SELECT * FROM items WHERE shop_id=? AND available=1 ORDER BY sort').all(shop.id);
+  const items = db.prepare('SELECT * FROM items WHERE shop_id=? AND available=1 ORDER BY sort').all(shop.id).map((it) => ({ ...it, cat: it.category || catOf(it.name) }));
   res.json({ shop, items });
 });
 
