@@ -371,3 +371,16 @@ textarea.input{min-height:82px;resize:vertical;line-height:1.6;font-family:inher
 .cmrow b{font-weight:700;margin-inline-end:5px}
 .cmadd{display:flex;gap:8px;margin-top:8px}
 .cmadd .input{flex:1}
+/* daily reward card */
+.daily{display:flex;align-items:center;gap:12px;margin:0 18px 14px;padding:13px 14px;border-radius:20px;background:linear-gradient(135deg,#14563C,#0B3A28);color:#FCFAF2;box-shadow:0 14px 30px -16px rgba(11,58,40,.7);cursor:pointer}
+[data-theme="dark"] .daily{background:linear-gradient(135deg,#E7C766,#C0982E);color:#0C1009;box-shadow:0 14px 30px -16px rgba(0,0,0,.7)}
+.daily .d-ico{width:42px;height:42px;border-radius:14px;display:grid;place-items:center;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.22);flex-shrink:0}
+[data-theme="dark"] .daily .d-ico{background:rgba(0,0,0,.14);border-color:rgba(0,0,0,.18)}
+.daily .d-t{font-family:'Cairo',sans-serif;font-weight:700;font-size:14.5px}
+.daily .d-s{font-size:11.5px;opacity:.82;margin-top:3px}
+.daily .d-btn{background:#E7C766;color:#231A05;border:0;border-radius:13px;padding:9px 16px;font-weight:800;font-size:13px;cursor:pointer;font-family:inherit;flex-shrink:0}
+[data-theme="dark"] .daily .d-btn{background:#0B3A28;color:#FCFAF2}
+.daily.done{background:var(--surface);color:var(--text);border:1px solid var(--line);box-shadow:var(--shadow-sm)}
+.daily.done .d-ico{background:var(--accent-soft);color:var(--accent);border-color:transparent}
+.daily.done .d-t{color:var(--text)}
+.daily.done .d-s{color:var(--muted);opacity:1}
