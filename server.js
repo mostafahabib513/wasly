@@ -453,6 +453,38 @@ function addCoins(userId, amount, reason, ref) {
   db.prepare('UPDATE users SET coins = coins + ? WHERE id=?').run(amount, userId);
   db.prepare('INSERT INTO coin_log (user_id, amount, reason, ref, created_at) VALUES (?,?,?,?,?)').run(userId, amount, reason, ref || '', now());
 }
+// ----- daily reward (keeps people coming back) -----
+const DAY_MS = 24 * 60 * 60 * 1000;
+const cairoDay = (t) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' });
+function dailyState(userId) {
+  const rows = db.prepare("SELECT created_at FROM coin_log WHERE user_id=? AND reason='daily' ORDER BY id DESC LIMIT 30").all(userId);
+  const today = cairoDay(Date.now());
+  const claimedToday = rows.length ? cairoDay(rows[0].created_at) === today : false;
+  let streak = 0;
+  if (rows.length) {
+    let cursor = rows[0].created_at;
+    for (const r of rows) {
+      if (cairoDay(r.created_at) === cairoDay(cursor)) { streak++; cursor = cursor - DAY_MS; }
+      else if (cairoDay(r.created_at) < cairoDay(cursor)) break;
+    }
+  }
+  if (!claimedToday && rows.length && cairoDay(rows[0].created_at) !== cairoDay(Date.now() - DAY_MS)) streak = 0;
+  const nextStreak = claimedToday ? streak : streak + 1;
+  const amount = 10 + Math.min(nextStreak - 1, 5) * 2;
+  return { can_claim: !claimedToday, streak, next_streak: nextStreak, amount, claimed_today: claimedToday };
+}
+app.get('/api/daily', (req, res) => {
+  if (!need(req, res)) return;
+  res.json(dailyState(req.user.id));
+});
+app.post('/api/daily', (req, res) => {
+  if (!need(req, res)) return;
+  const st = dailyState(req.user.id);
+  if (!st.can_claim) return res.status(400).json({ error: 'خدت مكافأة النهاردة — ارجع بكرة' });
+  addCoins(req.user.id, st.amount, 'daily', 'streak:' + st.next_streak);
+  res.json({ ok: true, amount: st.amount, streak: st.next_streak, user: publicUser(db.prepare('SELECT * FROM users WHERE id=?').get(req.user.id)) });
+});
+
 app.get('/api/coins', (req, res) => {
   if (!need(req, res)) return;
   const log = db.prepare('SELECT amount, reason, ref, created_at FROM coin_log WHERE user_id=? ORDER BY id DESC LIMIT 40').all(req.user.id);
