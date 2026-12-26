@@ -409,3 +409,6 @@ textarea.input{min-height:82px;resize:vertical;line-height:1.6;font-family:inher
 .sortchips{display:flex;align-items:center;gap:7px;margin-top:9px}
 .schip{border:1px solid var(--line);background:var(--surface);color:var(--muted);border-radius:11px;padding:6px 12px;font-family:'Cairo',sans-serif;font-weight:700;font-size:12px;cursor:pointer}
 .schip.on{background:var(--brand);color:var(--brand-ink);border-color:transparent}
+.sortchips.cats{overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none;padding-bottom:2px}
+.sortchips.cats::-webkit-scrollbar{display:none}
+.sortchips.cats .schip{flex:0 0 auto;white-space:nowrap}
