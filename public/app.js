@@ -418,6 +418,7 @@ function viewHome() {
     </div>
   </div>
   <div id="qres"></div>
+  <div class="chips">${(c.sections || []).map((s) => `<button class="chip" style="--sec:${secHue(s.icon)}" data-go="#/section/${s.id}"><span class="ch-ico">${icon(ICON_OF[s.icon] || 'market', 14)}</span>${esc(s.name.replace('قسم ', ''))}</button>`).join('')}</div>
   ${statusBar()}
   <div class="seg">
     <button class="on" data-go="#/home">${icon('bag', 17)} توصيل</button>
