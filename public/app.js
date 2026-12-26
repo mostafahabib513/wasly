@@ -514,17 +514,30 @@ function viewShop(id) {
     </div>
   </div>
   <button class="reqbtn" data-act="req-open" data-shop="${shop.id}">${icon('plus', 17)} مش لاقي طلبك في ${esc(shop.name)}؟ اكتبه وإحنا نجيبهولك</button>
-  <div class="card">
-    <div class="row" style="margin-bottom:6px"><h4 style="margin:0">المنيو</h4><span class="tag">${num(items.length)} صنف</span></div>
-    ${items.map((it) => `<button class="itemrow" data-act="open-item" data-shop="${shop.id}" data-item="${it.id}">
-      <img class="it" src="${it.img || ''}" alt="${esc(it.name)}" loading="lazy">
-      <div style="flex:1"><div class="nm">${esc(it.name)}</div><div class="pr">${money(it.price)}</div></div>
-      <div class="plus">${icon('plus', 17)}</div>
-    </button>`).join('')}
+  <div class="shopbar">
+    <div class="ssearch">${icon('search', 18)}<input id="sq" placeholder="دوّر في ${esc(shop.name)}…" value="${esc(S.shopQ || '')}"></div>
+    <div class="sortchips">
+      ${[['default', 'الكل'], ['cheap', 'الأرخص'], ['pricey', 'الأغلى']].map(([k, l]) => `<button class="schip ${(S.shopSort || 'default') === k ? 'on' : ''}" data-sort="${k}">${l}</button>`).join('')}
+      <span class="tag" style="margin-inline-start:auto">${num(items.length)} صنف</span>
+    </div>
   </div>
+  <div class="card" id="sitems">${shopItemsHTML(shop, items)}</div>
   <div style="height:8px"></div>`;
 }
 
+function shopItemsHTML(shop, items) {
+  const q = (S.shopQ || '').trim();
+  let list = items.slice();
+  if (q) list = list.filter((it) => (it.name + ' ' + (it.unit || '')).includes(q) || it.name.replace(/[أإآ]/g, 'ا').includes(q.replace(/[أإآ]/g, 'ا')));
+  if (S.shopSort === 'cheap') list.sort((a, b) => a.price - b.price);
+  if (S.shopSort === 'pricey') list.sort((a, b) => b.price - a.price);
+  if (!list.length) return `<div class="empty" style="margin:22px 0"><div class="big">مفيش صنف بالاسم ده</div><div class="small">جرّب كلمة تانية أو شيل البحث</div></div>`;
+  return list.map((it) => `<button class="itemrow" data-act="open-item" data-shop="${shop.id}" data-item="${it.id}">
+      <img class="it" src="${it.img || ''}" alt="${esc(it.name)}" loading="lazy">
+      <div style="flex:1"><div class="nm">${esc(it.name)}</div><div class="pr">${money(it.price)}</div></div>
+      <div class="plus">${icon('plus', 17)}</div>
+    </button>`).join('');
+}
 /* ---------- item sheet ---------- */
 function openItem(shopId, itemId) {
   const d = S.data['shop:' + shopId];
@@ -1433,7 +1446,7 @@ let MAP = null, POLL = null;
 async function ensureData(r) {
   const k = () => r.split('/')[2];
   if (r === '#/home' && S.me && !S.daily) { api('/api/daily').then((d) => { S.daily = d; render(); }).catch(() => {}); }
-  if (r.startsWith('#/shop/')) { const id = k(); if (!S.data['shop:' + id]) { S.data['shop:' + id] = await api('/api/shops/' + id); render(); } return; }
+  if (r.startsWith('#/shop/')) { const id = k(); if (S.shopKey !== id) { S.shopKey = id; S.shopQ = ''; S.shopSort = 'default'; } if (!S.data['shop:' + id]) { S.data['shop:' + id] = await api('/api/shops/' + id); render(); } return; }
   if (r === '#/cart') { const shopId = Object.keys(S.cart)[0]; if (shopId && !S.data['shop:' + shopId]) { S.data['shop:' + shopId] = await api('/api/shops/' + shopId); render(); } return; }
   if (r === '#/orders') {
     const prev = S.data['requests']?.requests || [];
@@ -1556,6 +1569,24 @@ function afterRender(r) {
     };
     img.src = url;
   };
+  const sq = $('#sq');
+  if (sq) {
+    sq.oninput = () => {
+      S.shopQ = sq.value;
+      const d = S.data['shop:' + S.shopKey];
+      const box = $('#sitems');
+      if (d && box) box.innerHTML = shopItemsHTML(d.shop, d.items);
+    };
+  }
+  document.querySelectorAll('[data-sort]').forEach((b) => {
+    b.onclick = () => {
+      S.shopSort = b.dataset.sort;
+      const d = S.data['shop:' + S.shopKey];
+      const box = $('#sitems');
+      if (d && box) box.innerHTML = shopItemsHTML(d.shop, d.items);
+      document.querySelectorAll('[data-sort]').forEach((x) => x.classList.toggle('on', x === b));
+    };
+  });
   const q = $('#q');
   if (q) q.oninput = async () => {
     const v = q.value.trim();
