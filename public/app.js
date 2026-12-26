@@ -549,12 +549,12 @@ const CAT_RULES = [
 const catOf = (name) => { const n = String(name || ''); for (const [cat, keys] of CAT_RULES) if (keys.some((k) => n.includes(k))) return cat; return 'أصناف تانية'; };
 function shopItemsHTML(shop, items) {
   const q = (S.shopQ || '').trim();
-  let list = items.slice();
+  let list = items.map((it) => ({ ...it, cat: it.cat || catOf(it.name) }));
   if (S.shopCat && S.shopCat !== 'الكل') list = list.filter((it) => (it.cat || '') === S.shopCat);
   if (q) list = list.filter((it) => (it.name + ' ' + (it.unit || '')).includes(q) || it.name.replace(/[أإآ]/g, 'ا').includes(q.replace(/[أإآ]/g, 'ا')));
   if (S.shopSort === 'cheap') list.sort((a, b) => a.price - b.price);
   if (S.shopSort === 'pricey') list.sort((a, b) => b.price - a.price);
-  if (!list.length) return `<div class="empty" style="margin:22px 0"><div class="big">مفيش صنف بالاسم ده</div><div class="small">جرّب كلمة تانية أو شيل البحث</div></div>`;
+  if (!list.length) return `<div class="empty" style="margin:22px 0"><div class="big">${q ? 'مفيش صنف بالاسم ده' : 'مفيش أصناف في التصنيف ده'}</div><div class="small">${q ? 'جرّب كلمة تانية أو شيل البحث' : 'اختار تصنيف تاني'}</div></div>`;
   return list.map((it) => `<button class="itemrow" data-act="open-item" data-shop="${shop.id}" data-item="${it.id}">
       <img class="it" src="${it.img || ''}" alt="${esc(it.name)}" loading="lazy">
       <div style="flex:1"><div class="nm">${esc(it.name)}</div><div class="pr">${money(it.price)}</div></div>
