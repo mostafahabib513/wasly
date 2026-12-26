@@ -498,7 +498,8 @@ function viewSection(id) {
 function viewShop(id) {
   const d = S.data['shop:' + id];
   if (!d) return `<div style="padding:16px 18px">${'<div class="skeleton"></div>'.repeat(4)}</div>`;
-  const { shop, items } = d;
+  const { shop } = d;
+  const items = (d.items || []).map((it) => ({ ...it, cat: it.cat || catOf(it.name) }));
   const sec = (S.catalog?.sections || []).find((x) => x.id === shop.section_id);
   return `
   <div class="topbar"><button class="icon-btn" data-go="#/section/${shop.section_id}">${icon('back', 18)}</button>
@@ -528,6 +529,24 @@ function viewShop(id) {
   <div style="height:8px"></div>`;
 }
 
+const CAT_RULES = [
+  ['ساندوتشات', ['ساندوتش', 'شاورما', 'برجر', 'توست']],
+  ['فطير', ['فطير', 'مشلتت']],
+  ['مشويات', ['مشوي', 'مشوية', 'كباب', 'كفتة', 'سجق', 'طرب', 'كبدة', 'ريش', 'شيش']],
+  ['فراخ', ['فراخ', 'دجاج']],
+  ['لحوم', ['لحمة', 'لحم', 'كندوز', 'بتلو', 'ضاني']],
+  ['أسماك', ['سمك', 'بلطي', 'بوري', 'جمبري']],
+  ['حلويات', ['حلو', 'كنافة', 'بسبوسة', 'كيك', 'تورتة', 'بسكويت', 'شوكولاتة']],
+  ['مشروبات', ['عصير', 'مشروب', 'شاي', 'قهوة', 'نسكافيه', 'كولا', 'مياه', 'بيبسي']],
+  ['فطار', ['فول', 'طعمية', 'بيض', 'بسطرمة', 'جبنة', 'عيش', 'فطار']],
+  ['بقالة', ['أرز', 'سكر', 'زيت', 'مكرونة', 'دقيق', 'ملح', 'لبن', 'معلبات', 'صلصة']],
+  ['منظفات', ['صابون', 'منظف', 'كلور', 'مسحوق', 'فيري', 'شامبو']],
+  ['مجمدات', ['مجمد', 'بسلة', 'ملوخية', 'بامية']],
+  ['تسالي', ['مكسرات', 'تسالي', 'لب', 'سوداني', 'فشار', 'شيبسي']],
+  ['دوا', ['دوا', 'دواء', 'أقراص', 'شراب', 'فيتامين', 'كمامة', 'شاش']],
+  ['أدوات منزلية', ['حلة', 'طاسة', 'كوب', 'طبق', 'معلقة', 'مقص', 'سكينة']],
+];
+const catOf = (name) => { const n = String(name || ''); for (const [cat, keys] of CAT_RULES) if (keys.some((k) => n.includes(k))) return cat; return 'أصناف تانية'; };
 function shopItemsHTML(shop, items) {
   const q = (S.shopQ || '').trim();
   let list = items.slice();
