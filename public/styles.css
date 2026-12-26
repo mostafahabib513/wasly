@@ -402,3 +402,10 @@ textarea.input{min-height:82px;resize:vertical;line-height:1.6;font-family:inher
 .railcard .r-m{font-size:11px;color:var(--muted);margin-top:4px}
 [data-theme="dark"] .railcard{background:radial-gradient(130% 105% at 50% -10%, hsl(var(--sec,150) 55% 24% / .6) 0%, hsl(var(--sec,150) 36% 13%) 62%, var(--surface) 100%);border-color:hsl(var(--sec,150) 40% 28% / .85)}
 [data-theme="dark"] .railcard .r-ico{color:hsl(var(--sec,150) 86% 70%)}
+/* shop: search + sort */
+.shopbar{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(12px);padding:8px 18px 10px;margin-bottom:4px}
+.ssearch{display:flex;align-items:center;gap:8px;height:46px;padding:0 14px;border-radius:15px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow-sm);color:var(--muted)}
+.ssearch input{flex:1;border:0;outline:0;background:transparent;font-family:inherit;font-size:14px;color:var(--text)}
+.sortchips{display:flex;align-items:center;gap:7px;margin-top:9px}
+.schip{border:1px solid var(--line);background:var(--surface);color:var(--muted);border-radius:11px;padding:6px 12px;font-family:'Cairo',sans-serif;font-weight:700;font-size:12px;cursor:pointer}
+.schip.on{background:var(--brand);color:var(--brand-ink);border-color:transparent}
