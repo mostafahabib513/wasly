@@ -1133,9 +1133,6 @@ app.get('/admin/invite/:token', (req, res) => {
 app.get('/admin', (req, res) => res.sendFile(path.join(__dirname, 'public', 'admin.html')));
 app.get('/courier', (req, res) => res.sendFile(path.join(__dirname, 'public', 'courier.html')));
 app.get('/owner', (req, res) => res.redirect('/#/owner'));
-app.get('*', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
-
-const mirror = require('./durable').startMirror({ dbPath: DB_PATH, checkpoint: () => db.exec('PRAGMA wal_checkpoint(TRUNCATE)') });
 // ----- app icon (PNG served from base64 so it survives the deploy pipeline) -----
 const ICONS = require('./icons-data');
 const iconCache = new Map();
@@ -1153,4 +1150,7 @@ app.get('/manifest.webmanifest', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'manifest.webmanifest'));
 });
 
+app.get('*', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
+
+const mirror = require('./durable').startMirror({ dbPath: DB_PATH, checkpoint: () => db.exec('PRAGMA wal_checkpoint(TRUNCATE)') });
 app.listen(PORT, () => console.log('Wasly on ' + PORT + (mirror.enabled ? ' · mirroring to Postgres' : ' · local sqlite only')));
