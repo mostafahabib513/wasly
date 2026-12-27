@@ -862,7 +862,7 @@ function viewOrder(id) {
       <b style="font-size:13px">${money(i.price * i.qty)}</b></div>`).join('')}
     <div class="line"></div>
     <div class="row small"><span class="muted">الأصناف</span><span>${money(o.subtotal)}</span></div>
-    <div class="row small" style="margin-top:6px"><span class="muted">التوصيل${o.area ? ' — ' + esc(o.area) : ''}</span><span>${money(o.delivery_fee)}</span></div>
+    <div class="row small" style="margin-top:6px"><span class="muted">التوصيل${o.area ? ' — ' + esc(o.area) : ''}</span><span>${money(Math.round((o.delivery_fee - (o.multi_fee || 0)) * 10) / 10)}</span></div>
     <div class="row small" style="margin-top:6px"><span class="muted">خدمة التطبيق</span><span>${money(o.service_fee ?? 2.5)}</span></div>
     ${o.multi_fee ? `<div class="row small" style="margin-top:6px"><span class="muted">زيادة أكتر من محل (${num(o.shops_count || 2)} محلات)</span><span>${money(o.multi_fee)}</span></div>` : ''}
     <div class="line"></div>
