@@ -39,7 +39,7 @@ const FEE_DEFAULTS = { delivery_fee: '10', service_fee: '2.5', multi_shop_fee: '
 for (const [k, v] of Object.entries(FEE_DEFAULTS)) db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?,?)').run(k, v);
 db.prepare("UPDATE settings SET value='2.5' WHERE key='service_fee' AND value IN ('2','2.0')").run();
 const setting = (k) => { const r = db.prepare('SELECT value FROM settings WHERE key=?').get(k); return Number(r ? r.value : FEE_DEFAULTS[k]); };
-const DEFAULT_TIERS = [{ max: 2, fee: 10 }, { max: 5, fee: 15 }, { max: 10, fee: 25 }, { max: 15, fee: 35 }];
+const DEFAULT_TIERS = [{ max: 2, fee: 10 }, { max: 4, fee: 14 }, { max: 7, fee: 20 }, { max: 12, fee: 28 }];
 db.prepare('INSERT OR IGNORE INTO settings (key,value) VALUES (?,?)').run('delivery_tiers', JSON.stringify(DEFAULT_TIERS));
 const deliveryTiers = () => {
   const r = db.prepare("SELECT value FROM settings WHERE key='delivery_tiers'").get();
@@ -330,10 +330,33 @@ app.get('/api/catalog', (req, res) => {
   });
 });
 
+const CAT_RULES = [
+  ['ساندوتشات', ['ساندوتش', 'شاورما', 'برجر', 'توست']],
+  ['فطير', ['فطير', 'مشلتت']],
+  ['مشويات', ['مشوي', 'مشوية', 'كباب', 'كفتة', 'سجق', 'طرب', 'كبدة', 'ريش', 'شيش']],
+  ['فراخ', ['فراخ', 'دجاج']],
+  ['لحوم', ['لحمة', 'لحم', 'كندوز', 'بتلو', 'ضاني']],
+  ['أسماك', ['سمك', 'بلطي', 'بوري', 'جمبري']],
+  ['حلويات', ['حلو', 'كنافة', 'بسبوسة', 'كيك', 'تورتة', 'بسكويت', 'شوكولاتة']],
+  ['مشروبات', ['عصير', 'مشروب', 'شاي', 'قهوة', 'نسكافيه', 'كولا', 'مياه', 'بيبسي']],
+  ['فطار', ['فول', 'طعمية', 'بيض', 'بسطرمة', 'جبنة', 'عيش', 'فطار']],
+  ['بقالة', ['أرز', 'سكر', 'زيت', 'مكرونة', 'دقيق', 'ملح', 'لبن', 'معلبات', 'صلصة']],
+  ['منظفات', ['صابون', 'منظف', 'كلور', 'مسحوق', 'فيري', 'شامبو']],
+  ['مجمدات', ['مجمد', 'بسلة', 'ملوخية', 'بامية']],
+  ['تسالي', ['مكسرات', 'تسالي', 'لب', 'سوداني', 'فشار', 'شيبسي']],
+  ['دوا', ['دوا', 'دواء', 'أقراص', 'شراب', 'فيتامين', 'كمامة', 'شاش']],
+  ['أدوات منزلية', ['حلة', 'طاسة', 'كوب', 'طبق', 'معلقة', 'مقص', 'سكينة']],
+];
+function catOf(name) {
+  const n = String(name || '');
+  for (const [cat, keys] of CAT_RULES) if (keys.some((k) => n.includes(k))) return cat;
+  return 'أصناف تانية';
+}
+
 app.get('/api/shops/:id', (req, res) => {
   const shop = db.prepare('SELECT s.*, sec.name section_name, sec.icon FROM shops s JOIN sections sec ON sec.id=s.section_id WHERE s.id=?').get(Number(req.params.id));
   if (!shop) return res.status(404).json({ error: 'المحل مش موجود' });
-  const items = db.prepare('SELECT * FROM items WHERE shop_id=? AND available=1 ORDER BY sort').all(shop.id);
+  const items = db.prepare('SELECT * FROM items WHERE shop_id=? AND available=1 ORDER BY sort').all(shop.id).map((it) => ({ ...it, cat: it.category || catOf(it.name) }));
   res.json({ shop, items });
 });
 
