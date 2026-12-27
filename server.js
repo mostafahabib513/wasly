@@ -34,6 +34,7 @@ try { db.exec('ALTER TABLE order_items ADD COLUMN note TEXT'); } catch (e) {}
 try { db.exec('ALTER TABLE order_items ADD COLUMN shop_id INTEGER'); } catch (e) {}
 try { db.exec('ALTER TABLE orders ADD COLUMN multi_fee REAL DEFAULT 0'); } catch (e) {}
 try { db.exec('ALTER TABLE orders ADD COLUMN shops_count INTEGER DEFAULT 1'); } catch (e) {}
+try { db.exec('ALTER TABLE orders ADD COLUMN area TEXT'); } catch (e) {}
 db.exec(`CREATE TABLE IF NOT EXISTS requests (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT UNIQUE, user_id INTEGER NOT NULL, shop_id INTEGER, text TEXT NOT NULL, qty INTEGER DEFAULT 1, img TEXT DEFAULT '', status TEXT DEFAULT 'new', price REAL, admin_note TEXT DEFAULT '', order_id INTEGER, created_at INTEGER, quoted_at INTEGER, decided_at INTEGER)`);
 const FEE_DEFAULTS = { delivery_fee: '10', service_fee: '2.5', multi_shop_fee: '10' };
 for (const [k, v] of Object.entries(FEE_DEFAULTS)) db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?,?)').run(k, v);
@@ -353,6 +354,21 @@ function catOf(name) {
   return 'أصناف تانية';
 }
 
+// ----- delivery areas (fixed price per destination; price includes the 2.5 service) -----
+db.exec("CREATE TABLE IF NOT EXISTS areas (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE NOT NULL, price REAL NOT NULL, sort INTEGER DEFAULT 0)");
+const SERVICE = () => setting('service_fee');
+const AREAS = [('قها', 15), ('هايبر بندة', 15), ('هايبر كازيون', 15), ('هايبر بيم', 15), ('مول العابد', 100), ('ورا المزلقان', 20), ('ورا الكوبري', 20), ('توشكا القديمة', 20), ('توشكا الجديدة', 25), ('الحسانيه', 25), ('الزهار', 40), ('خلوة سنهورة', 60), ('عزبة سائم', 60), ('يناير', 30), ('عزبة حمدي', 35), ('سيدي عبد الله', 50), ('شرف الدين', 60), ('طنان', 90), ('الارنبطه', 40), ('كرنوب', 20), ('المرجوشي', 50), ('مصنع الاستالس', 30), ('عزبة علوي', 40), ('الأحداث', 40), ('سنهورة', 60), ('نامول', 60), ('سكة ترسا', 35), ('مزلقان زكي', 40), ('الفؤادية', 40), ('ترسا', 60), ('شبرا هارس', 60), ('دندنا', 70), ('كفر الجمال', 70), ('طوخ', 80), ('مشتهر', 90), ('سندهور', 100), ('بنها', 160), ('قرشندة', 80), ('أجهور الكبرى', 110), ('أجهور الصغرى', 80), ('المصنع الحربي', 30), ('أبوفت', 40), ('كوبري الصحارة', 50), ('شركة كمارا', 45), ('قرفيل', 60), ('القاعدة', 25), ('شركة بندة', 40), ('سندبيس', 60), ('البرادعة', 80), ('القناطر الخيرية', 180), ('سنديون', 60), ('شركة روستي', 60), ('قلها', 80), ('كفر أبو جمعة', 90), ('قليوب', 90), ('ميت حلفا', 150), ('أبو سنة', 120), ('ميت نما', 150), ('دائري', 150), ('شبرا الخيمة', 150), ('بهتيم', 200), ('منشاة العمار', 130), ('العمار', 140), ('شيبين القناطر', 160), ('السد', 110), ('جزيرة النجدي', 140), ('منشورة نامول', 70), ('خط12', 100), ('عزبة صلاح الصغيره', 80), ('عزبة صلاح الكبيره', 100)];
+if (!db.prepare('SELECT COUNT(*) c FROM areas').get().c) {
+  const ins = db.prepare('INSERT OR IGNORE INTO areas (name, price, sort) VALUES (?,?,?)');
+  AREAS.forEach(([name, price], i) => ins.run(name, price, i));
+}
+const areaByName = (name) => db.prepare('SELECT * FROM areas WHERE name=?').get(String(name || ''));
+const deliveryFromArea = (area) => Math.max(0, Math.round((Number(area.price) - SERVICE()) * 10) / 10);
+app.get('/api/areas', (req, res) => {
+  const list = db.prepare('SELECT * FROM areas ORDER BY sort').all().map((a) => ({ ...a, delivery: deliveryFromArea(a), service: SERVICE() }));
+  res.json({ areas: list, service: SERVICE() });
+});
+
 app.get('/api/shops/:id', (req, res) => {
   const shop = db.prepare('SELECT s.*, sec.name section_name, sec.icon FROM shops s JOIN sections sec ON sec.id=s.section_id WHERE s.id=?').get(Number(req.params.id));
   if (!shop) return res.status(404).json({ error: 'المحل مش موجود' });
@@ -412,16 +428,15 @@ app.post('/api/orders', (req, res) => {
   if (!rows.length) return res.status(400).json({ error: 'مفيش أصناف صحيحة' });
   const shopsCount = shopIds.size;
   const multiFee = shopsCount > 1 ? setting('multi_shop_fee') : 0;
-  const farKm = [...shopIds].reduce((m, id) => Math.max(m, kmOf(id)), 0);
-  const baseDelivery = feeForKm(farKm);
-  if (baseDelivery === null) return res.status(400).json({ error: 'في محل في سلتك بره نطاق التوصيل (أقصى ' + maxDeliveryKm() + ' كم)' });
-  const delivery = baseDelivery + multiFee;
+  const area = areaByName((req.body || {}).area);
+  if (!area) return res.status(400).json({ error: 'اختار منطقة التوصيل الأول' });
+  const delivery = deliveryFromArea(area) + multiFee;
   const service = setting('service_fee');
   const discount = 0;
   const total = subtotal + delivery + service;
-  const r = db.prepare(`INSERT INTO orders (code,user_id,shop_id,status,subtotal,delivery_fee,service_fee,discount,total,address,notes,payment,created_by,approval,created_at,public_token,multi_fee,shops_count)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-    .run(code('W'), req.user.id, rows[0].shopId, 'new', subtotal, delivery, service, discount, total, String(address).trim(), String(notes || ''), 'cash', 'customer', 'none', now(), ptoken(), multiFee, shopsCount);
+  const r = db.prepare(`INSERT INTO orders (code,user_id,shop_id,status,subtotal,delivery_fee,service_fee,discount,total,address,notes,payment,created_by,approval,created_at,public_token,multi_fee,shops_count,area)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+    .run(code('W'), req.user.id, rows[0].shopId, 'new', subtotal, delivery, service, discount, total, String(address).trim(), String(notes || ''), 'cash', 'customer', 'none', now(), ptoken(), multiFee, shopsCount, area.name);
   const oid = Number(r.lastInsertRowid);
   for (const { item, qty, unit, label, note, shopId: sid } of rows) db.prepare('INSERT INTO order_items (order_id,item_id,name,price,qty,img,note,shop_id) VALUES (?,?,?,?,?,?,?,?)').run(oid, item.id, label, unit, qty, item.img || '', note || '', sid);
   res.json({ order: orderView(db.prepare('SELECT * FROM orders WHERE id=?').get(oid)) });
@@ -596,7 +611,8 @@ app.post('/api/requests/:id/confirm', (req, res) => {
   if (r.status !== 'quoted') return res.status(400).json({ error: 'الطلب مش مستني موافقة' });
   const address = String((req.body.address || req.user.address || '')).trim();
   if (address.length < 6) return res.status(400).json({ error: 'اكتب عنوان التوصيل بالتفصيل' });
-  const delivery = feeForKm(kmOf(r.shop_id)) ?? setting('delivery_fee'), service = setting('service_fee');
+  const areaReq = areaByName((req.body || {}).area) || db.prepare('SELECT * FROM areas ORDER BY sort LIMIT 1').get();
+  const delivery = deliveryFromArea(areaReq), service = setting('service_fee');
   const subtotal = Math.round(r.price * 100) / 100;
   const total = Math.round((subtotal + delivery + service) * 100) / 100;
   const label = r.text.length > 70 ? r.text.slice(0, 70) + '…' : r.text;
@@ -801,7 +817,8 @@ app.post('/api/admin/orders', (req, res) => {
     const qty = Math.max(1, Math.min(50, Number(it.qty) || 1));
     subtotal += d.price * qty; rows.push({ d, qty });
   }
-  const delivery = feeForKm(shop.distance_km) ?? setting('delivery_fee');
+  const areaAdmin = areaByName((req.body || {}).area) || db.prepare('SELECT * FROM areas ORDER BY sort LIMIT 1').get();
+  const delivery = deliveryFromArea(areaAdmin);
   const service = setting('service_fee');
   const total = subtotal + delivery + service;
   const r = db.prepare(`INSERT INTO orders (code,user_id,shop_id,status,subtotal,delivery_fee,service_fee,discount,total,address,notes,payment,created_by,approval,created_at,public_token)
