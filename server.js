@@ -1009,6 +1009,26 @@ app.get('/api/reorder', (req, res) => {
 
 
 app.get('/api/fees', (req, res) => res.json({ delivery: feeForKm(0) ?? setting('delivery_fee'), service: setting('service_fee'), multi: setting('multi_shop_fee'), tiers: deliveryTiers(), maxKm: maxDeliveryKm() }));
+app.post('/api/admin/items/bulk', (req, res) => {
+  if (!need(req, res, ['admin'])) return;
+  const { shopId, text } = req.body || {};
+  const shop = db.prepare('SELECT * FROM shops WHERE id=?').get(Number(shopId));
+  if (!shop) return res.status(400).json({ error: 'اختار محل' });
+  const lines = String(text || '').split('\n').map((l) => l.trim()).filter(Boolean);
+  if (!lines.length) return res.status(400).json({ error: 'الصق الأصناف الأول' });
+  let added = 0, skipped = 0;
+  const sortStart = db.prepare('SELECT COALESCE(MAX(sort),0) m FROM items WHERE shop_id=?').get(shop.id).m;
+  lines.forEach((line, i) => {
+    const parts = line.split(/[,،\t]+/).map((x) => x.trim()).filter(Boolean);
+    const name = parts[0];
+    const price = Number(String(parts[1] || '').replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+    if (!name || !(price > 0)) { skipped++; return; }
+    db.prepare('INSERT INTO items (shop_id,name,price,sort,img) VALUES (?,?,?,?,?)').run(shop.id, name.slice(0, 80), price, sortStart + i, '');
+    added++;
+  });
+  res.json({ added, skipped, shop: shop.name });
+});
+
 app.get('/api/admin/settings', (req, res) => {
   if (!need(req, res, ['admin'])) return;
   res.json({ delivery: feeForKm(0) ?? setting('delivery_fee'), service: setting('service_fee'), multi: setting('multi_shop_fee'), tiers: deliveryTiers(), maxKm: maxDeliveryKm() });
