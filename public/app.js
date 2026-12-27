@@ -730,7 +730,7 @@ function reqCard(r) {
         <button class="btn btn-ghost btn-sm" data-act="req-cancel" data-id="${r.id}">إلغاء</button>
         <button class="btn btn-primary btn-sm" data-act="req-confirm" data-id="${r.id}">أكد الطلب</button></div></div>
       ${r.admin_note ? `<div class="small muted" style="margin-top:8px">ملاحظة المحل: ${esc(r.admin_note)}</div>` : ''}
-      <div class="tiny muted" style="margin-top:6px">بعد التأكيد: ${money(r.price)} + توصيل ${money(feeForKm(0) ?? S.fees.delivery)} + خدمة ${money(S.fees.service)}</div>` : ''}
+      <div class="tiny muted" style="margin-top:6px">بعد التأكيد: ${money(r.price)} + توصيل ${money(((S.areas || []).find((a) => a.name === S.area) || {}).delivery || 0)} (${esc(S.area)}) + خدمة ${money(S.fees.service)}</div>` : ''}
     ${st === 'rejected' ? `<div class="reqno">${icon('close', 15)} الطلب مش متاح${r.admin_note ? ' — ' + esc(r.admin_note) : ''}</div>` : ''}
     ${st === 'new' ? `<div class="small muted" style="margin-top:8px">مستني المحل يحدد السعر — هيوصلك إشعار أول ما يرد.</div>` : ''}
     ${st === 'cancelled' ? `<div class="small muted" style="margin-top:8px">إنت لغيت الطلب ده.</div>` : ''}
@@ -1383,7 +1383,7 @@ async function handleAct(act, d, e) {
     }
     if (act === 'req-confirm') {
       if (!S.me.address || S.me.address.trim().length < 6) { toast('اكتب عنوانك في «حسابي» الأول'); return go('#/account'); }
-      const r = await api('/api/requests/' + d.id + '/confirm', { method: 'POST', body: { address: S.me.address } });
+      const r = await api('/api/requests/' + d.id + '/confirm', { method: 'POST', body: { address: S.me.address, area: S.area } });
       S.data['orders'] = null; S.data['requests'] = null; S.data['ordersReady'] = false;
       toast('تمام — الأوردر اتفتح');
       go('#/order/' + r.order.id);
