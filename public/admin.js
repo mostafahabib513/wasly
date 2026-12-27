@@ -83,6 +83,12 @@ function render(){
     <div id="tier-rows">${(S.fees.tiers||[]).map((t,i)=>`<div class="fees tierrow"><div><div class="tiny muted" style="margin-bottom:4px">لحد (كم)</div><input class="input tier-max" value="${num(t.max)}" inputmode="decimal"></div><div><div class="tiny muted" style="margin-bottom:4px">السعر (ج)</div><input class="input tier-fee" value="${num(t.fee)}" inputmode="decimal"></div></div>`).join('')}</div>
     <div class="row" style="gap:8px;margin-top:10px"><button class="btn btn-ghost btn-sm" data-do="add-tier">+ شريحة</button><button class="btn btn-primary btn-sm" data-do="save-fees">حفظ</button></div>
   </div>
+  <div class="card"><h4>إدخال منيو بسرعة</h4>
+    <div class="tiny muted" style="margin-bottom:6px">اختار المحل والصق الأصناف — سطر لكل صنف بالشكل: الاسم، السعر</div>
+    <select class="input" id="bulk-shop" style="margin-bottom:8px">${S.catalog.shops.map(sh=>`<option value="${sh.id}">${esc(sh.name)}</option>`).join('')}</select>
+    <textarea class="input" id="bulk-text" rows="5" placeholder="سجق مشوي، 60&#10;طرب مشوي، 85&#10;كبدة مشوية، 70"></textarea>
+    <div class="row" style="margin-top:8px"><span class="tiny muted" id="bulk-out"></span><button class="btn btn-primary btn-sm" data-do="bulk-items">ضيف الأصناف</button></div>
+  </div>
   <div class="card"><h4>صلاحيات الحسابات</h4>
     <div class="tiny muted" style="margin-bottom:6px">أي حد بيعمل حساب بيبقى عميل. من هنا تحوّله مندوب أو إدارة.</div>
     <div class="fees">
@@ -119,6 +125,7 @@ function render(){
     if(a==='send-order'){sendOrder();}
     if(a==='save-fees'){saveFees();}
     if(a==='add-tier'){addTier();}
+    if(a==='bulk-items'){bulkItems();}
     if(a==='save-role'){saveRole();}
     if(a==='quote'){quoteReq(t.dataset.id);}
     if(a==='reject'){rejectReq(t.dataset.id);}
@@ -160,6 +167,17 @@ async function saveRole(){
     await api('/api/admin/role',{method:'POST',body:{phone,role,shopId:shopId?+shopId:null}});
     $('#role-phone').value='';
     toast('اتغيّرت الصلاحية');
+  }catch(e){toast(e.message);}
+}
+async function bulkItems(){
+  const shopId=+$('#bulk-shop').value, text=$('#bulk-text').value;
+  if(!text.trim())return toast('الصق الأصناف الأول');
+  try{
+    const r=await api('/api/admin/items/bulk',{method:'POST',body:{shopId,text}});
+    $('#bulk-out').textContent='اتضاف '+num(r.added)+' صنف'+(r.skipped?(' · اتخطى '+num(r.skipped)):'');
+    $('#bulk-text').value='';
+    toast('اتضافت '+num(r.added)+' صنف في '+r.shop);
+    await load(); render();
   }catch(e){toast(e.message);}
 }
 async function saveFees(){
