@@ -448,6 +448,7 @@ function viewHome() {
       <button class="mini" data-act="voice">${icon('mic', 19)}</button>
     </div>
   </div>
+  ${storyStrip()}
   <div id="qres"></div>
   <div class="chips">${(c.sections || []).map((s) => `<button class="chip" style="--sec:${secHue(s.icon)}" data-go="#/section/${s.id}"><span class="ch-ico">${icon(ICON_OF[s.icon] || 'market', 14)}</span>${esc(s.name.replace('قسم ', ''))}</button>`).join('')}</div>
   ${statusBar()}
@@ -1083,7 +1084,7 @@ function viewLeaderboard() {
 }
 
 /* ---------- games ---------- */
-const GAMES = [{ id: 'wasalni', name: 'وصّلني', desc: 'اضغط على التوكتوك 8 مرات في 15 ثانية', icon: 'tuktuk' }, { id: 'kelma', name: 'كلمة وكيلو', desc: 'اختار المعنى الصح', icon: 'game' }, { id: 'khammen', name: 'خمّن الأوردر', desc: 'خمّن دقايق وصول الطلب', icon: 'clock' }];
+const GAMES = [{ id: 'wasalni', name: 'وصّلني', desc: 'اضغط على التوكتوك 8 مرات في 15 ثانية', icon: 'tuktuk' }, { id: 'kelma', name: 'كلمة وكيلو', desc: 'اختار المعنى الصح', icon: 'game' }, { id: 'khammen', name: 'خمّن الأوردر', desc: 'خمّن دقايق وصول الطلب', icon: 'clock' }, { id: 'dakka', name: 'دقّة في النص', desc: 'اضغط والمؤشر جوّه المنطقة الذهبية — ٣ مرات', icon: 'star' }];
 function viewGames() {
   const d = S.data['games'] || {};
   const today = d.today || null;
@@ -1141,6 +1142,13 @@ function openGame(id) {
       <button id="g-target" class="icon-btn solid" style="position:absolute;width:52px;height:52px;border-radius:16px">${icon('tuktuk', 24)}</button></div>
     <div class="row" style="margin-top:12px"><span id="g-score" class="pill">0 / 8</span><span id="g-time" class="pill">15 ث</span></div>`;
   if (id === 'kelma') body = `<div class="small muted" style="margin-bottom:12px">اختار معنى الكلمة الصح.</div><div id="g-word" style="font-size:24px;font-weight:700;text-align:center;margin:18px 0"></div><div id="g-opts" style="display:grid;gap:8px"></div>`;
+  if (id === 'dakka') body = `<div class="small muted" style="margin-bottom:12px">المؤشر ماشي على الشريط — اضغط «دوس» وهو جوّه المنطقة الذهبية. ٣ مرات وتكسب.</div>
+    <div id="d-track" style="position:relative;height:66px;border-radius:16px;background:var(--surface-3);overflow:hidden">
+      <div id="d-zone" style="position:absolute;top:0;bottom:0;background:linear-gradient(180deg,var(--accent),#8a6510);opacity:.85;border-radius:12px"></div>
+      <div id="d-mark" style="position:absolute;top:6px;bottom:6px;width:6px;border-radius:4px;background:#fff;box-shadow:0 0 12px rgba(255,255,255,.85)"></div>
+    </div>
+    <div class="row" style="margin-top:12px"><span id="d-score" class="pill">٠ / ٣</span><span id="d-msg" class="pill">دوس</span></div>
+    <button class="btn btn-primary" style="width:100%;margin-top:12px" id="d-btn">دوس</button>`;
   if (id === 'khammen') body = `<div class="small muted" style="margin-bottom:12px">خمّن هيوصل بعد كام دقيقة — لو قربت دقيقتين تكسب.</div>
     <input type="range" id="g-range" min="5" max="45" value="20" style="width:100%;accent-color:var(--brand)">
     <div style="text-align:center;font-size:26px;font-weight:700;margin:10px 0" id="g-val">20 دقيقة</div>
@@ -1152,6 +1160,48 @@ function openGame(id) {
   if (id === 'wasalni') startWasalni();
   if (id === 'kelma') startKelma();
   if (id === 'khammen') { const r = $('#g-range'); r.oninput = () => { $('#g-val').textContent = num(r.value) + ' دقيقة'; }; }
+  if (id === 'dakka') startDakka();
+}
+function startDakka() {
+  const track = $('#d-track'), zone = $('#d-zone'), mark = $('#d-mark'), btn = $('#d-btn');
+  if (!track || !btn) return;
+  let hits = 0, pos = 0, dir = 1, raf = null, zoneStart = 0, zoneW = 0;
+  const width = () => track.clientWidth || 260;
+  const placeZone = () => {
+    const w = width();
+    zoneW = Math.max(56, Math.round(w * 0.24));
+    zoneStart = 16 + Math.random() * Math.max(1, w - zoneW - 32);
+    zone.style.left = zoneStart + 'px';
+    zone.style.width = zoneW + 'px';
+  };
+  placeZone();
+  const step = () => {
+    if (!document.getElementById('d-btn')) return; // الشيت اتقفل
+    const w = width();
+    pos += dir * Math.max(2.4, w / 62);
+    if (pos <= 0) { pos = 0; dir = 1; }
+    if (pos >= w - 6) { pos = w - 6; dir = -1; }
+    mark.style.left = pos + 'px';
+    raf = requestAnimationFrame(step);
+  };
+  raf = requestAnimationFrame(step);
+  btn.onclick = () => {
+    const hit = pos + 3 >= zoneStart && pos + 3 <= zoneStart + zoneW;
+    if (hit) {
+      hits++;
+      const sc = $('#d-score'); if (sc) sc.textContent = num(hits) + ' / ٣';
+      const ms = $('#d-msg'); if (ms) ms.textContent = 'تمام!';
+      zone.style.opacity = '1';
+      if (hits >= 3) { cancelAnimationFrame(raf); $('#game-sheet')?.remove(); winGame('dakka'); return; }
+      placeZone();
+    } else {
+      hits = Math.max(0, hits - 1);
+      const sc = $('#d-score'); if (sc) sc.textContent = num(hits) + ' / ٣';
+      const ms = $('#d-msg'); if (ms) ms.textContent = 'برّه — تاني';
+      zone.style.opacity = '.5';
+      setTimeout(() => { zone.style.opacity = '.85'; }, 260);
+    }
+  };
 }
 function startWasalni() {
   let score = 0, left = 15;
@@ -1381,6 +1431,11 @@ function viewAccount() {
     <div class="field"><label>تأكيد الباسورد الجديد</label><input class="input" id="cp-new2" type="password" placeholder="نفس الباسورد"></div>
     <button class="btn btn-primary btn-sm" style="width:100%" data-act="chpass">غيّر الباسورد</button>
   </div>
+  <div class="card">
+    <div class="row" style="margin-bottom:6px"><h4 style="margin:0">${icon('feed', 16)} ستوريهاتي</h4>
+      <button class="pill" data-act="story-compose">${icon('plus', 15)} ضيف ستوري</button></div>
+    ${myStoriesHTML()}
+  </div>
   <div class="card" data-go="#/wallet" style="background:linear-gradient(140deg,var(--accent-soft),var(--surface))">
     <div class="row"><div><div class="small muted">محفظتي</div><div style="font-size:26px;font-weight:700;margin-top:2px;white-space:nowrap">${num(S.me.wallet || 0)} ج</div></div>
       <div style="width:48px;height:48px;border-radius:16px;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;flex:none">${icon('wallet', 24)}</div></div>
@@ -1607,6 +1662,13 @@ async function handleAct(act, d, e) {
       return;
     }
     if (act === 'set-theme') { setTheme(d.t); return; }
+    if (act === 'story-compose') { openStorySheet(); return; }
+    if (act === 'story-kind') { S.storyKind = d.k; const b = $('#story-sheet'); if (b) { $('#st-body').innerHTML = storySheetBody(); } return; }
+    if (act === 'story-post') { await postStory(); return; }
+    if (act === 'story-del') { await deleteStory(d.id); return; }
+    if (act === 'story-bg') { S.storyBg = d.b; const b2 = $('#st-body'); if (b2) b2.innerHTML = storySheetBody(); return; }
+    if (act === 'story-close') { document.getElementById('story-sheet')?.remove(); return; }
+    if (act === 'story-open') { openStories(d.u); return; }
     if (act === 'redeem') {
       const el = $('#wl-code');
       const code = (el ? el.value : '').trim().toUpperCase();
@@ -1838,9 +1900,11 @@ async function ensureData(r) {
   }
   if (r === '#/coins') { if (!S.data['coins']) { S.data['coins'] = await api('/api/coins'); render(); } return; }
   if (r === '#/wallet') { if (!S.data['wallet']) { S.data['wallet'] = await api('/api/wallet'); render(); } return; }
+  if (r === '#/account') { if (!S.data['my-stories']) { try { S.data['my-stories'] = await api('/api/stories/mine'); render(); } catch (e) {} } return; }
   if (r === '#/leaderboard') { if (!S.data['board']) { S.data['board'] = await api('/api/leaderboard'); render(); } return; }
   if (r === '#/games') { if (!S.data['games']) { S.data['games'] = { today: await api('/api/games/today'), board: await api('/api/leaderboard') }; render(); } return; }
   if (r === '#/home') {
+    if (!S.data['stories']) { try { S.data['stories'] = await api('/api/stories'); render(); } catch (e) {} }
     if (!S.data['orders']) S.data['orders'] = await api('/api/orders');
     if (!S.data['last']) { try { S.data['last'] = (await api('/api/reorder')).order; } catch (e) { S.data['last'] = null; } }
     if (!S.data['homeReady']) { S.data['homeReady'] = true; render(); }
@@ -1972,4 +2036,172 @@ function afterRender(r) {
   }
   ensureData(r).catch(() => {});
 }
+/* ---------- stories (24 ساعة) ---------- */
+const STORY_BGS = ['linear-gradient(160deg,#2b1b00,#000)', 'linear-gradient(160deg,#00342a,#000)', 'linear-gradient(160deg,#2a0033,#000)', 'linear-gradient(160deg,#001b3a,#000)', 'linear-gradient(160deg,#3a1c00,#000)'];
+function storyStrip() {
+  const d = S.data['stories'];
+  if (!d) return '';
+  const groups = d.groups || [];
+  const mineG = groups.find((g) => S.me && g.user.id === S.me.id);
+  return `<div style="display:flex;gap:12px;overflow-x:auto;padding:12px 18px 2px;scrollbar-width:none">
+    <button data-act="${mineG ? 'story-open' : 'story-compose'}" ${mineG ? `data-u="${S.me.id}"` : ''} style="border:0;background:none;padding:0;display:flex;flex-direction:column;align-items:center;gap:6px;width:70px;flex:none">
+      <span style="position:relative;width:62px;height:62px;border-radius:50%;padding:2.5px;display:block;background:${mineG ? (mineG.unseen ? 'linear-gradient(135deg,var(--accent),#8a6510)' : 'var(--line)') : 'transparent'};border:${mineG ? '0' : '1.5px dashed var(--line)'}">
+        <span style="display:block;width:100%;height:100%;border-radius:50%;padding:2px;background:var(--bg);display:grid;place-items:center;color:var(--muted)">${mineG ? avatarHTML(S.me, '') : icon('plus', 20)}</span>
+        ${mineG ? '' : `<span style="position:absolute;right:-2px;bottom:-2px;width:22px;height:22px;border-radius:50%;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;border:2px solid var(--bg)">${icon('plus', 12)}</span>`}
+      </span>
+      <span class="tiny" style="max-width:66px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">ستوريتك</span>
+    </button>
+    ${groups.filter((g) => !S.me || g.user.id !== S.me.id).map((g) => `<button data-act="story-open" data-u="${g.user.id}" style="border:0;background:none;padding:0;display:flex;flex-direction:column;align-items:center;gap:6px;width:70px;flex:none">
+      <span style="width:62px;height:62px;border-radius:50%;padding:2.5px;display:block;background:${g.unseen ? 'linear-gradient(135deg,var(--accent),#8a6510)' : 'var(--line)'}">
+        <span style="display:block;width:100%;height:100%;border-radius:50%;padding:2px;background:var(--bg)">${avatarHTML(g.user, '')}</span>
+      </span>
+      <span class="tiny" style="max-width:66px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:${g.unseen ? 'var(--text)' : 'var(--muted)'}">${esc((g.user.name || 'مستخدم').split(' ')[0])}</span>
+    </button>`).join('')}
+  </div>`;
+}
+function myStoriesHTML() {
+  const d = S.data['my-stories'];
+  if (!d) return '<div class="skeleton" style="height:46px;border-radius:12px"></div>';
+  if (!d.stories.length) return `<div class="tiny muted">لسه مفيش ستوري — اضغط «ضيف ستوري» ويظهر للناس ٢٤ ساعة وبعدها يختفي لوحده.</div>`;
+  return d.stories.map((st) => `<div class="row small" style="padding:9px 0;border-bottom:1px solid var(--line)">
+    <div style="min-width:0"><div>${st.kind === 'photo' ? 'صورة' : 'نص'}${st.text ? ' · ' + esc(st.text.slice(0, 30)) : ''}</div>
+      <div class="tiny muted">${timeAgo(st.created_at)} · ${st.views ? num(st.views) + ' شاهدوه' : 'لسه محدش شافه'} · فاضل ${leftText(st.left_ms)}</div></div>
+    <button class="pill" data-act="story-del" data-id="${st.id}" style="color:#e06c5a">${icon('close', 13)} حذف</button>
+  </div>`).join('');
+}
+let SV = null, SVT = null;
+function openStories(uid) {
+  const d = S.data['stories'];
+  if (!d || !d.groups || !d.groups.length) return toast('مفيش ستوريهات دلوقتي');
+  let gi = d.groups.findIndex((g) => g.user.id === Number(uid));
+  if (gi < 0) gi = 0;
+  SV = { gi, si: 0 };
+  drawStory();
+}
+function drawStory() {
+  const d = S.data['stories'];
+  const g = d && d.groups[SV.gi];
+  if (!g) return closeStories();
+  if (SV.si >= g.items.length) return storyNext(1);
+  const it = g.items[SV.si];
+  document.getElementById('story-view')?.remove();
+  const w = document.createElement('div');
+  w.id = 'story-view';
+  w.style.cssText = 'position:fixed;inset:0;z-index:250;background:#000;display:flex;flex-direction:column';
+  const bars = g.items.map((x, i) => `<span style="flex:1;height:3px;border-radius:3px;background:rgba(255,255,255,.25);overflow:hidden"><i style="display:block;height:100%;width:${i < SV.si ? '100%' : '0'};background:#fff;border-radius:3px"></i></span>`).join('');
+  const bgi = Math.max(0, 'abcde'.indexOf(it.bg || 'a'));
+  const media = it.kind === 'photo' && it.media
+    ? `<img src="${it.media}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">`
+    : `<div style="position:absolute;inset:0;background:${STORY_BGS[bgi] || STORY_BGS[0]}"></div>`;
+  w.innerHTML = `<div style="position:relative;flex:1;overflow:hidden">
+      ${media}
+      <div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.55),rgba(0,0,0,.08) 34%,rgba(0,0,0,.6))"></div>
+      <div style="position:absolute;top:12px;left:12px;right:12px;display:flex;gap:5px">${bars}</div>
+      <div style="position:absolute;top:26px;left:12px;right:12px;display:flex;align-items:center;gap:10px;color:#fff">
+        ${avatarHTML(g.user, '')}
+        <div style="flex:1;min-width:0"><div style="font-weight:700;font-size:14px">${esc(g.user.name || 'مستخدم')}</div><div style="font-size:11px;opacity:.75">${timeAgo(it.created_at)}</div></div>
+        <button id="story-x" style="border:0;background:rgba(0,0,0,.4);color:#fff;width:34px;height:34px;border-radius:50%;display:grid;place-items:center">${icon('close', 16)}</button>
+      </div>
+      ${it.text ? `<div style="position:absolute;left:26px;right:26px;top:50%;transform:translateY(-50%);color:#fff;text-align:center;font-family:'Cairo';font-weight:700;font-size:23px;line-height:1.55;text-shadow:0 2px 14px rgba(0,0,0,.55)">${esc(it.text)}</div>` : ''}
+      <button id="story-prev" style="position:absolute;left:0;top:76px;bottom:0;width:32%;background:transparent;border:0"></button>
+      <button id="story-next" style="position:absolute;right:0;top:76px;bottom:0;width:68%;background:transparent;border:0"></button>
+    </div>`;
+  document.body.appendChild(w);
+  $('#story-x').onclick = closeStories;
+  $('#story-prev').onclick = () => storyNext(-1);
+  $('#story-next').onclick = () => storyNext(1);
+  if (!it.seen && !it.mine) { it.seen = true; api('/api/stories/' + it.id + '/view', { method: 'POST' }).catch(() => {}); }
+  const bar = w.querySelectorAll('span > i')[SV.si];
+  if (bar) requestAnimationFrame(() => { bar.style.transition = 'width 5s linear'; bar.style.width = '100%'; });
+  clearTimeout(SVT);
+  SVT = setTimeout(() => storyNext(1), 5000);
+}
+function storyNext(step) {
+  clearTimeout(SVT);
+  const d = S.data['stories'];
+  if (!d || !SV) return closeStories();
+  const g = d.groups[SV.gi];
+  if (!g) return closeStories();
+  let si = SV.si + step;
+  if (si < 0) {
+    if (SV.gi === 0) { SV.si = 0; return drawStory(); }
+    SV.gi--; SV.si = d.groups[SV.gi].items.length - 1; return drawStory();
+  }
+  if (si >= g.items.length) {
+    if (SV.gi + 1 >= d.groups.length) return closeStories();
+    SV.gi++; SV.si = 0; return drawStory();
+  }
+  SV.si = si; drawStory();
+}
+function closeStories() {
+  clearTimeout(SVT);
+  document.getElementById('story-view')?.remove();
+  SV = null;
+  if (S.route === '#/home' || S.route === '#/account') render();
+}
+function openStorySheet() {
+  document.getElementById('story-sheet')?.remove();
+  S.storyKind = S.storyKind || 'text';
+  S.storyPhoto = S.storyPhoto || '';
+  const w = document.createElement('div');
+  w.id = 'story-sheet';
+  w.className = 'sheet-wrap';
+  w.innerHTML = `<div class="sheet" style="max-height:88vh;overflow:auto">
+    <div class="row" style="margin-bottom:10px"><h4 style="margin:0">${icon('plus', 17)} ستوري جديد</h4>
+      <button class="icon-btn" data-act="story-close">${icon('close', 16)}</button></div>
+    <div id="st-body">${storySheetBody()}</div></div>`;
+  document.body.appendChild(w);
+  w.addEventListener('click', (e) => { if (e.target === w) w.remove(); });
+  bindStoryFile();
+}
+function storySheetBody() {
+  const k = S.storyKind || 'text';
+  return `<div class="seg" style="margin:0 0 12px">
+    <button class="${k === 'text' ? 'on' : ''}" data-act="story-kind" data-k="text">${icon('feed', 15)} نص</button>
+    <button class="${k === 'photo' ? 'on' : ''}" data-act="story-kind" data-k="photo">${icon('camera', 15)} صورة</button>
+  </div>
+  ${k === 'photo'
+    ? `<label class="upload" style="width:100%;justify-content:center">${icon('camera', 17)}<span>${S.storyPhoto ? 'غيّر الصورة' : 'اختار صورة'}</span><input type="file" accept="image/*" id="st-file" hidden></label>
+       ${S.storyPhoto ? `<img src="${S.storyPhoto}" style="width:100%;border-radius:16px;margin-top:10px;max-height:250px;object-fit:cover">` : ''}
+       <div class="field" style="margin-top:12px"><label>كلام على الصورة (اختياري)</label><input class="input" id="st-text" maxlength="140" placeholder="اكتب حاجة قصيرة"></div>`
+    : `<div class="field"><label>اكتب ستوريك</label><textarea class="input" id="st-text" rows="3" maxlength="140" placeholder="حاجة تحصل النهاردة…"></textarea></div>
+       <div class="row" style="gap:8px;margin-top:4px">${STORY_BGS.map((bg, i) => `<button data-act="story-bg" data-b="${'abcde'[i]}" style="width:38px;height:38px;border-radius:12px;border:2px solid ${(S.storyBg || 'a') === 'abcde'[i] ? 'var(--accent)' : 'transparent'};background:${bg}"></button>`).join('')}</div>`}
+  <button class="btn btn-primary" style="width:100%;margin-top:14px" data-act="story-post">${icon('share', 16)} انشر الستوري</button>
+  <div class="tiny muted" style="margin-top:8px;text-align:center">بيختفي لوحده بعد ٢٤ ساعة.</div>`;
+}
+function bindStoryFile() {
+  const f = document.getElementById('st-file');
+  if (!f) return;
+  f.onchange = () => {
+    const file = f.files && f.files[0];
+    if (!file) return;
+    const rd = new FileReader();
+    rd.onload = () => { S.storyPhoto = String(rd.result || ''); const b = document.getElementById('st-body'); if (b) { b.innerHTML = storySheetBody(); bindStoryFile(); } };
+    rd.readAsDataURL(file);
+  };
+}
+async function postStory() {
+  const k = S.storyKind || 'text';
+  const el = document.getElementById('st-text');
+  const text = el ? el.value.trim() : '';
+  if (k === 'photo' && !S.storyPhoto) return toast('اختار صورة الأول');
+  if (k === 'text' && !text) return toast('اكتب حاجة في الستوري');
+  const body = k === 'photo' ? { kind: 'photo', media: S.storyPhoto, text } : { kind: 'text', text, bg: S.storyBg || 'a' };
+  await api('/api/stories', { method: 'POST', body });
+  document.getElementById('story-sheet')?.remove();
+  S.storyPhoto = ''; S.storyBg = 'a';
+  S.data['stories'] = await api('/api/stories');
+  S.data['my-stories'] = null;
+  render();
+  toast('نزل الستوري — هيفضل ٢٤ ساعة');
+}
+async function deleteStory(id) {
+  if (!confirm('تحذف الستوري ده؟')) return;
+  await api('/api/stories/' + id + '/delete', { method: 'POST' });
+  S.data['my-stories'] = null;
+  S.data['stories'] = await api('/api/stories');
+  render();
+  toast('اتحذف');
+}
+
 boot();
