@@ -338,19 +338,32 @@ function viewSetup() {
 
 /* ---------- auth ---------- */
 function viewAuth() {
-  return `<div style="padding:38px 22px;position:relative">
-    <button class="icon-btn" data-theme-toggle style="position:absolute;top:22px;left:22px">${themeIcon()}</button>
-    <div style="width:64px;height:64px;border-radius:20px;background:var(--brand);color:var(--brand-ink);display:grid;place-items:center;font-weight:700;font-size:26px;margin-bottom:18px">و</div>
-    <h1 style="margin:0 0 6px;font-size:26px">وصلي</h1>
-    <p class="muted" style="margin:0 0 26px;font-size:14px">كل حاجة في قها توصلك لحد الباب.</p>
-    <div class="card" style="margin:0">
+  if (S.mustSet) {
+    return `<div class="authwrap">
+      <button class="icon-btn auth-theme" data-theme-toggle>${themeIcon()}</button>
+      <img class="authlogo" src="/icon/logo.png" alt="وصلي">
+      <div class="authcard">
+        <h2 class="authh">حدد باسوردك</h2>
+        <div class="small muted" style="margin:0 0 16px">أول دخول لحسابك — اختار باسورد تعرفه، وتقدر تغيّره وقت ما تحب من «حسابي».</div>
+        <div class="field"><label>الباسورد الجديد</label><input class="input" id="sp-pass" type="password" placeholder="6 حروف على الأقل"></div>
+        <div class="field"><label>تأكيد الباسورد</label><input class="input" id="sp-pass2" type="password" placeholder="نفس الباسورد"></div>
+        <button class="btn btn-primary" data-act="setpass">احفظ وادخل</button>
+      </div>
+    </div>`;
+  }
+  const signup = (S.authTab || 'login') === 'signup';
+  return `<div class="authwrap">
+    <button class="icon-btn auth-theme" data-theme-toggle>${themeIcon()}</button>
+    <img class="authlogo" src="/icon/logo.png" alt="وصلي">
+    <div class="authcard">
       <div class="seg" style="margin:0 0 16px" id="authtabs">
-        <button class="on" data-act="authtab" data-tab="login">دخول</button>
-        <button data-act="authtab" data-tab="signup">حساب جديد</button>
+        <button class="${signup ? '' : 'on'}" data-act="authtab" data-tab="login">دخول</button>
+        <button class="${signup ? 'on' : ''}" data-act="authtab" data-tab="signup">حساب جديد</button>
       </div>
       <div class="field"><label>رقم الموبايل</label><input class="input" id="a-phone" inputmode="numeric" placeholder="01xxxxxxxxx"></div>
       <div class="field"><label>الباسورد</label><input class="input" id="a-pass" type="password" placeholder="6 حروف على الأقل"></div>
-      <button class="btn btn-primary" data-act="auth">دخول</button>
+      <button class="btn btn-primary" data-act="auth">${signup ? 'اعمل حساب' : 'دخول'}</button>
+      <div class="tiny muted" style="text-align:center;margin-top:14px">${signup ? 'رقمك وباسورد وبس — من غير أي خطوة زيادة' : 'لو أول مرة تدخل بحسابك، هنطلب منك تحدد باسوردك'}</div>
     </div>
   </div>`;
 }
@@ -694,9 +707,12 @@ function viewCart() {
       <div><div style="font-weight:600;font-size:13.5px">${esc(S.me?.phone || '')}</div><div class="tiny muted">هنكلمك على الرقم ده</div></div>
       ${icon('phone', 18)}
     </div>
-    <div class="row" style="margin-top:10px;background:var(--surface-2);border-radius:14px;padding:12px">
-      <div><div style="font-weight:600;font-size:13.5px">الدفع كاش</div><div class="tiny muted">للمندوب عند التسليم</div></div>
-      ${icon('bag', 18)}
+    <div class="field" style="margin-top:14px;margin-bottom:0"><label>طريقة الدفع</label>
+      <div class="seg" style="margin:0">
+        <button class="${(S.pay || 'cash') === 'cash' ? 'on' : ''}" data-act="pay" data-v="cash">${icon('bag', 16)} كاش</button>
+        <button class="${(S.pay || 'cash') === 'electronic' ? 'on' : ''}" data-act="pay" data-v="electronic">${icon('card', 16)} دفع إلكتروني</button>
+      </div>
+      <div class="tiny muted" style="margin-top:8px">${(S.pay || 'cash') === 'electronic' ? 'هتدفع إلكتروني للمندوب لما يوصلك بالطلب.' : 'هتدفع كاش للمندوب عند التسليم.'}</div>
     </div>
   </div>
   <div class="card">
@@ -708,7 +724,7 @@ function viewCart() {
     <div class="row"><b>الإجمالي</b><b style="font-size:18px">${money(total)}</b></div>
   </div>
   ${outOfRange ? `<div class="card" style="border-color:var(--danger)"><div style="font-weight:600;color:var(--danger)">${icon('pin', 16)} اختار منطقتك الأول</div><div class="small muted" style="margin-top:6px">سعر التوصيل بيتحدد حسب المنطقة.</div></div>` : ''}
-  <div style="margin:0 18px"><button class="btn btn-primary" data-act="place" ${outOfRange ? 'disabled' : ''}>${outOfRange ? 'اختار منطقتك الأول' : 'أكد الأوردر · كاش ' + money(total)}</button></div>
+  <div style="margin:0 18px"><button class="btn btn-primary" data-act="place" ${outOfRange ? 'disabled' : ''}>${outOfRange ? 'اختار منطقتك الأول' : 'أكد الأوردر · ' + ((S.pay || 'cash') === 'electronic' ? 'دفع إلكتروني · ' : 'كاش · ') + money(total)}</button></div>
   <div style="height:20px"></div>`;
 }
 function cartMenu() {
@@ -1132,6 +1148,15 @@ function locPanel(kind, onAllow) {
     );
   });
 }
+function tryGeo() {
+  try {
+    if (!navigator.geolocation) return;
+    navigator.geolocation.getCurrentPosition(
+      (p) => { S.locOk = true; S.geo = { lat: p.coords.latitude, lng: p.coords.longitude }; },
+      () => {}, { enableHighAccuracy: false, timeout: 4000, maximumAge: 120000 }
+    );
+  } catch (e) {}
+}
 function needLocation(kind, onOk) {
   if (!navigator.geolocation) { S.locOk = true; return onOk && onOk(); }
   if (!navigator.permissions || !navigator.permissions.query) return locPanel(kind, onOk);
@@ -1291,6 +1316,12 @@ function viewAccount() {
     </div>
     <div class="tiny muted" style="margin-top:10px">اختيارك محفوظ على جهازك — التطبيق بيفتح على نفس الوضع.</div>
   </div>
+  <div class="card"><h4>${icon('shield', 16)} الباسورد</h4>
+    <div class="field"><label>الباسورد الحالي</label><input class="input" id="cp-old" type="password" placeholder="الباسورد اللي بتدخل بيه"></div>
+    <div class="field"><label>الباسورد الجديد</label><input class="input" id="cp-new" type="password" placeholder="6 حروف على الأقل"></div>
+    <div class="field"><label>تأكيد الباسورد الجديد</label><input class="input" id="cp-new2" type="password" placeholder="نفس الباسورد"></div>
+    <button class="btn btn-primary btn-sm" style="width:100%" data-act="chpass">غيّر الباسورد</button>
+  </div>
   <div class="card">
     <div class="row" style="padding:9px 0" data-go="#/coins"><span>${icon('coins', 17)} كوينزي</span><b>${num(S.me.coins)}</b></div>
     <div class="row" style="padding:9px 0" data-go="#/orders"><span>${icon('orders', 17)} طلباتي</span>${icon('chev', 16)}</div>
@@ -1328,9 +1359,36 @@ async function handleAct(act, d, e) {
       const signup = (S.authTab || 'login') === 'signup';
       const body = { phone: $('#a-phone').value.trim(), password: $('#a-pass').value };
       if (signup) body.name = 'عميل';
-      S.me = (await api('/api/auth/' + (signup ? 'signup' : 'login'), { method: 'POST', body })).user;
+      const r = await fetch('/api/auth/' + (signup ? 'signup' : 'login'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify(body) });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        if (data.must_set) { S.mustSet = data.phone || body.phone; render(); return; }
+        throw new Error(data.error || 'حصل خطأ');
+      }
+      S.me = data.user;
       S.catalog = await api('/api/catalog');
       go('#/home');
+      return;
+    }
+    if (act === 'setpass') {
+      const p1 = ($('#sp-pass')?.value || '').trim(), p2 = ($('#sp-pass2')?.value || '').trim();
+      if (p1.length < 6) return toast('الباسورد 6 حروف على الأقل');
+      if (p1 !== p2) return toast('الباسوردين مش زي بعض');
+      const data = await api('/api/auth/setpass', { method: 'POST', body: { phone: S.mustSet, password: p1 } });
+      S.mustSet = null;
+      S.me = data.user;
+      S.catalog = await api('/api/catalog');
+      go('#/home');
+      toast('تم — باسوردك جاهز');
+      return;
+    }
+    if (act === 'chpass') {
+      const o = ($('#cp-old')?.value || '').trim(), n1 = ($('#cp-new')?.value || '').trim(), n2 = ($('#cp-new2')?.value || '').trim();
+      if (n1.length < 6) return toast('الباسورد الجديد 6 حروف على الأقل');
+      if (n1 !== n2) return toast('الباسوردين مش زي بعض');
+      await api('/api/me/password', { method: 'POST', body: { old: o, next: n1 } });
+      $('#cp-old').value = ''; $('#cp-new').value = ''; $('#cp-new2').value = '';
+      toast('اتغير الباسورد');
       return;
     }
     if (act === 'open-item') return openItem(d.shop, d.item);
@@ -1338,7 +1396,8 @@ async function handleAct(act, d, e) {
     if (act === 'cart-menu') return cartMenu();
     if (act === 'claim-daily') { claimDaily(); return; }
     if (act === 'place') {
-      if (!S.locOk) return needLocation('order', () => handleAct('place', d));
+      // الموقع اختياري: بنحاول نجيبه في الخلفية، ولو العميل رافض الطلب بيكمّل بالعنوان المكتوب
+      tryGeo();
       const clx = cartLines();
       if (clx.outOfRange) return toast('اختار منطقة التوصيل الأول');
       const { shopId, lines } = cartLines();
@@ -1346,7 +1405,7 @@ async function handleAct(act, d, e) {
       if (address.length < 6) return toast('اكتب العنوان بالتفصيل');
       const items = lines.map((l) => ({ id: l.id, qty: l.qty, size: l.size, addons: l.addons, note: l.note || '', shopId: l.shopId }));
       const notes = ($('#c-notes')?.value || '').trim();
-      const r = await api('/api/orders', { method: 'POST', body: { shopId, items, address, notes, area: S.area } });
+      const r = await api('/api/orders', { method: 'POST', body: { shopId, items, address, notes, area: S.area, payment: S.pay || 'cash' } });
       try { if (window.Notification && Notification.permission === 'default') await Notification.requestPermission(); } catch (e) {}
       S.cart = {}; saveCart();
       S.me = (await api('/api/me')).user;
@@ -1484,6 +1543,7 @@ async function handleAct(act, d, e) {
       return;
     }
     if (act === 'set-theme') { setTheme(d.t); return; }
+    if (act === 'pay') { S.pay = d.v === 'electronic' ? 'electronic' : 'cash'; render(); return; }
     if (act === 'logout') { await api('/api/auth/logout', { method: 'POST' }); S.me = null; S.cart = {}; saveCart(); go('#/home'); return; }
     if (act === 'game-open') return openGame(d.g);
     if (act === 'game-close') { $('#game-sheet')?.remove(); return; }
