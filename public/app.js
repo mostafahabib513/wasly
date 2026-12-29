@@ -31,7 +31,7 @@ const thumbStyle = (seed, hue) => {
 
 /* ---------- theme ---------- */
 function applyTheme() {
-  const saved = localStorage.getItem('wasly_theme') || 'auto';
+  const saved = localStorage.getItem('wasly_theme') || 'dark';
   const dark = saved === 'dark' || (saved === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
   const meta = document.querySelector('meta[name=theme-color]');
@@ -39,14 +39,14 @@ function applyTheme() {
   return saved;
 }
 applyTheme();
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if ((localStorage.getItem('wasly_theme') || 'auto') === 'auto') applyTheme(); });
+const savedTheme = () => (localStorage.getItem('wasly_theme') === 'light' ? 'light' : 'dark');
 function setTheme(t) { localStorage.setItem('wasly_theme', t); applyTheme(); render(); }
 function cycleTheme() {
-  const cur = localStorage.getItem('wasly_theme') || 'auto';
-  setTheme(cur === 'light' ? 'dark' : cur === 'dark' ? 'auto' : 'light');
-  toast(cur === 'light' ? 'الوضع الليلي (حبر)' : cur === 'dark' ? 'تلقائي — يتبع الموبايل' : 'الوضع النهاري (ندى)');
+  const next = savedTheme() === 'light' ? 'dark' : 'light';
+  setTheme(next);
+  toast(next === 'dark' ? 'الوضع الليلي (حبر)' : 'الوضع النهاري (ندى)');
 }
-const themeIcon = () => icon((localStorage.getItem('wasly_theme') || 'auto') === 'light' ? 'sun' : (localStorage.getItem('wasly_theme') || 'auto') === 'dark' ? 'moon' : 'auto', 19);
+const themeIcon = () => icon(savedTheme() === 'light' ? 'sun' : 'moon', 19);
 
 /* ---------- state ---------- */
 const S = { me: null, catalog: null, areas: null, area: localStorage.getItem('wasly_area') || 'قها', cart: JSON.parse(localStorage.getItem('wasly_cart') || '{}'), route: '#/home', data: {}, quote: null, fees: { delivery: 10, service: 2.5, multi: 10, tiers: [{ max: 2, fee: 10 }, { max: 5, fee: 15 }, { max: 10, fee: 25 }, { max: 15, fee: 35 }], maxKm: 15 } };
@@ -100,10 +100,25 @@ async function boot() {
     if (S.me.role === 'owner' && !location.hash) location.hash = '#/owner';
     if (S.me.role === 'courier' && !location.hash) location.hash = '#/courier';
     S.online = true;
+    connectLive();
   }
   try { S.fees = await api('/api/fees'); } catch (e) {}
   try { S.areas = (await api('/api/areas')).areas; } catch (e) { S.areas = []; }
   render();
+}
+// ----- live updates: order status and the courier's position arrive instantly -----
+let LIVE = null;
+function connectLive() {
+  if (LIVE || !window.EventSource) return;
+  LIVE = new EventSource('/api/events');
+  const refresh = (d) => {
+    const id = String((d && d.id) || '');
+    if (!id) return;
+    if (S.route === '#/orders') { ensureData('#/orders').catch(() => {}); return; }
+    if (S.route.startsWith('#/order/') && S.route.split('/')[2] === id) ensureData(S.route).catch(() => {});
+  };
+  LIVE.addEventListener('order:update', (e) => { let d = {}; try { d = JSON.parse(e.data); } catch (x) {} refresh(d); });
+  LIVE.addEventListener('courier:loc', (e) => { let d = {}; try { d = JSON.parse(e.data); } catch (x) {} refresh(d); });
 }
 function render() {
   const r = S.route;
@@ -323,7 +338,8 @@ function viewSetup() {
 
 /* ---------- auth ---------- */
 function viewAuth() {
-  return `<div style="padding:38px 22px">
+  return `<div style="padding:38px 22px;position:relative">
+    <button class="icon-btn" data-theme-toggle style="position:absolute;top:22px;left:22px">${themeIcon()}</button>
     <div style="width:64px;height:64px;border-radius:20px;background:var(--brand);color:var(--brand-ink);display:grid;place-items:center;font-weight:700;font-size:26px;margin-bottom:18px">و</div>
     <h1 style="margin:0 0 6px;font-size:26px">وصلي</h1>
     <p class="muted" style="margin:0 0 26px;font-size:14px">كل حاجة في قها توصلك لحد الباب.</p>
@@ -334,7 +350,6 @@ function viewAuth() {
       </div>
       <div class="field"><label>رقم الموبايل</label><input class="input" id="a-phone" inputmode="numeric" placeholder="01xxxxxxxxx"></div>
       <div class="field"><label>الباسورد</label><input class="input" id="a-pass" type="password" placeholder="6 حروف على الأقل"></div>
-      <div class="field hide" id="a-name-wrap"><label>اسمك</label><input class="input" id="a-name" placeholder="الاسم"></div>
       <button class="btn btn-primary" data-act="auth">دخول</button>
     </div>
   </div>`;
@@ -515,7 +530,7 @@ function viewShop(id) {
       <div class="m"><span>${shop.open ? 'مفتوح دلوقتي' : 'مقفول دلوقتي'}</span><span>${num(shop.rating)} ★</span><span>${num(shop.minutes)} دقيقة</span><span>التوصيل حسب المنطقة</span></div>
     </div>
   </div>
-  <button class="reqbtn" data-act="req-open" data-shop="${shop.id}">${icon('plus', 17)} مش لاقي طلبك في ${esc(shop.name)}؟ اكتبه وإحنا نجيبهولك</button>
+  ${(items.length && items.some((i) => i.img)) ? `<button class="reqbtn" data-act="req-open" data-shop="${shop.id}">${icon('plus', 17)} مش لاقي طلبك في ${esc(shop.name)}؟ اكتبه وإحنا نجيبهولك</button>` : ''}
   <div class="shopbar">
     <div class="ssearch">${icon('search', 18)}<input id="sq" placeholder="دوّر في ${esc(shop.name)}…" value="${esc(S.shopQ || '')}"></div>
     <div class="sortchips cats">
@@ -526,6 +541,12 @@ function viewShop(id) {
       <span class="tag" style="margin-inline-start:auto">${num(items.length)} صنف</span>
     </div>
   </div>
+  ${(!items.length || !items.some((i) => i.img)) ? `<div class="card" style="border-color:var(--accent)">
+    <h4>${icon('chat', 17)} اكتب طلبك بالتفصيل</h4>
+    <div class="small muted" style="margin:4px 0 12px">المحل ده لسه مفيش عنده صور منتجات — اكتب اللي عايزه بالظبط وإحنا نجيبهولك من ${esc(shop.name)}.</div>
+    <textarea class="input" id="free-txt" rows="4" maxlength="400" placeholder="مثال: ٢ كيلو طماطم + كيلو بطاطس + نص كيلو بصل، وكيس أرز ٥ كيلو"></textarea>
+    <button class="btn btn-primary" style="margin-top:12px" data-act="req-free" data-shop="${shop.id}">ابعت الطلب للمحل</button>
+  </div>` : ''}
   <div class="card" id="sitems">${shopItemsHTML(shop, items)}</div>
   <div style="height:8px"></div>`;
 }
@@ -1288,7 +1309,7 @@ async function handleAct(act, d, e) {
   try {
     if (act === 'authtab') {
       document.querySelectorAll('#authtabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === d.tab));
-      $('#a-name-wrap').classList.toggle('hide', d.tab !== 'signup');
+      S.authTab = d.tab;
       $('.card .btn-primary').textContent = d.tab === 'signup' ? 'إنشاء الحساب' : 'دخول';
       return;
     }
@@ -1304,9 +1325,9 @@ async function handleAct(act, d, e) {
       return;
     }
     if (act === 'auth') {
-      const signup = !$('#a-name-wrap').classList.contains('hide');
+      const signup = (S.authTab || 'login') === 'signup';
       const body = { phone: $('#a-phone').value.trim(), password: $('#a-pass').value };
-      if (signup) body.name = $('#a-name').value.trim() || 'عميل';
+      if (signup) body.name = 'عميل';
       S.me = (await api('/api/auth/' + (signup ? 'signup' : 'login'), { method: 'POST', body })).user;
       S.catalog = await api('/api/catalog');
       go('#/home');
@@ -1370,6 +1391,15 @@ async function handleAct(act, d, e) {
     }
     if (act === 'req-open') { openRequestSheet(d.shop || ''); return; }
     if (act === 'req-close') { $('#req-sheet')?.remove(); return; }
+    if (act === 'req-free') {
+      const text = ($('#free-txt')?.value || '').trim();
+      if (text.length < 4) return toast('اكتب طلبك بالتفصيل');
+      await api('/api/requests', { method: 'POST', body: { shopId: Number(d.shop) || null, text, qty: 1, img: '' } });
+      toast('وصل طلبك للمحل — هيرد عليك بالسعر');
+      S.data['requests'] = null;
+      go('#/orders');
+      return;
+    }
     if (act === 'req-send') {
       const text = $('#rq-text').value.trim();
       if (text.length < 4) return toast('اكتب طلبك بالتفصيل');
