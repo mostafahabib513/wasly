@@ -552,17 +552,8 @@ function viewShop(id) {
       <div class="m"><span>${shop.open ? 'مفتوح دلوقتي' : 'مقفول دلوقتي'}</span><span>${num(shop.rating)} ★</span><span>${num(shop.minutes)} دقيقة</span><span>التوصيل حسب المنطقة</span></div>
     </div>
   </div>
-  ${!items.length ? `<div class="card" style="border-color:var(--accent)">
-    <div class="row"><div style="width:42px;height:42px;border-radius:14px;background:var(--brand-soft);color:var(--brand);display:grid;place-items:center;flex:none">${icon('chat', 20)}</div>
-      <div style="min-width:0"><div style="font-weight:700">${esc(shop.name)} من غير منيو مصوّر</div>
-        <div class="tiny muted" style="margin-top:3px">اكتب طلبك أو سجّله بالصوت — السائق بيشوف إنه من ${esc(shop.name)} ويجيبلك اللي عايزه.</div></div></div>
-    <div class="row" style="gap:8px;margin-top:12px">
-      <button class="btn btn-primary btn-sm" style="flex:1" data-act="req-open" data-shop="${shop.id}">${icon('plus', 16)} اكتب طلبك</button>
-      <button class="btn btn-ghost btn-sm" style="flex:1" data-act="voice-shop" data-shop="${shop.id}">${icon('mic', 16)} اطلب بصوتك</button>
-    </div>
-  </div>` : ''}
   ${(items.length && items.some((i) => i.img)) ? `<button class="reqbtn" data-act="req-open" data-shop="${shop.id}">${icon('plus', 17)} مش لاقي طلبك في ${esc(shop.name)}؟ اكتبه وإحنا نجيبهولك</button>` : ''}
-  <div class="shopbar">
+  ${items.length ? `<div class="shopbar">
     <div class="ssearch">${icon('search', 18)}<input id="sq" placeholder="دوّر في ${esc(shop.name)}…" value="${esc(S.shopQ || '')}"></div>
     <div class="sortchips cats">
       ${['الكل', ...new Set(items.map((it) => it.cat).filter(Boolean))].map((c) => `<button class="schip ${((S.shopCat || 'الكل') === c) ? 'on' : ''}" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}
@@ -571,14 +562,17 @@ function viewShop(id) {
       ${[['default', 'الأرخص'], ['pricey', 'الأغلى']].map(([k, l]) => `<button class="schip ${(S.shopSort || 'default') === k ? 'on' : ''}" data-sort="${k}">${l}</button>`).join('')}
       <span class="tag" style="margin-inline-start:auto">${num(items.length)} صنف</span>
     </div>
-  </div>
-  ${(!items.length || !items.some((i) => i.img)) ? `<div class="card" style="border-color:var(--accent)">
-    <h4>${icon('chat', 17)} اكتب طلبك بالتفصيل</h4>
-    <div class="small muted" style="margin:4px 0 12px">المحل ده لسه مفيش عنده صور منتجات — اكتب اللي عايزه بالظبط وإحنا نجيبهولك من ${esc(shop.name)}.</div>
-    <textarea class="input" id="free-txt" rows="4" maxlength="400" placeholder="مثال: ٢ كيلو طماطم + كيلو بطاطس + نص كيلو بصل، وكيس أرز ٥ كيلو"></textarea>
-    <button class="btn btn-primary" style="margin-top:12px" data-act="req-free" data-shop="${shop.id}">ابعت الطلب للمحل</button>
   </div>` : ''}
-  <div class="card" id="sitems">${shopItemsHTML(shop, items)}</div>
+  ${(!items.length || !items.some((i) => i.img)) ? `<div class="card" style="border-color:var(--accent)">
+    <h4>${icon('chat', 17)} ${esc(shop.name)} من غير منيو مصوّر</h4>
+    <div class="small muted" style="margin:4px 0 12px">اكتب طلبك أو سجّله بالصوت — السائق بيشوف إنه من ${esc(shop.name)} ويجيبلك اللي عايزه.</div>
+    <textarea class="input" id="free-txt" rows="4" maxlength="400" placeholder="مثال: ٢ كيلو طماطم + كيلو بطاطس + نص كيلو بصل، وكيس أرز ٥ كيلو"></textarea>
+    <div class="row" style="gap:8px;margin-top:12px">
+      <button class="btn btn-primary" style="flex:1" data-act="req-free" data-shop="${shop.id}">${icon('plus', 16)} ابعت الطلب كتابة</button>
+      <button class="btn btn-ghost" style="flex:1" data-act="voice-shop" data-shop="${shop.id}">${icon('mic', 16)} اطلب بصوتك</button>
+    </div>
+  </div>` : ''}
+  ${items.length ? `<div class="card" id="sitems">${shopItemsHTML(shop, items)}</div>` : ''}
   <div style="height:8px"></div>`;
 }
 
