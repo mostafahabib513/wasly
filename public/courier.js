@@ -99,7 +99,8 @@ function render(){
       <div style="min-width:0"><div style="font-weight:600">#${num(t.no||'')} · ${esc(t.shop_name)}</div>
       <div class="tiny muted" style="margin-top:3px">${esc(t.area||'')} · ${money(t.total)} · ${t.payment==='electronic'?'دفع إلكتروني':'كاش'}</div></div></div>
       <button class="btn btn-primary btn-sm" data-claim="${t.id}">موافق</button></div>
-    <div class="small muted" style="margin-top:8px">${esc(t.address||'')}</div>
+    ${t.items&&t.items.length?`<div class="small" style="margin-top:8px">${t.items.map(i=>esc(i.name)+' ×'+num(i.qty)+(i.price>0?' · '+money(i.price):'')).join(' · ')}</div>`:''}
+    <div class="small muted" style="margin-top:6px">${esc(t.address||'')}</div>
     ${t.has_addr_voice?`<div style="margin-top:8px;background:var(--surface-2);border-radius:14px;padding:10px">
       <div class="tiny" style="font-weight:600;margin-bottom:6px">📍 العنوان بالصوت</div>
       <audio controls preload="none" src="/api/orders/${t.id}/addr/audio" style="width:100%"></audio>
