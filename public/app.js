@@ -2065,7 +2065,7 @@ function myStoriesHTML() {
   if (!d.stories.length) return `<div class="tiny muted">لسه مفيش ستوري — اضغط «ضيف ستوري» ويظهر للناس ٢٤ ساعة وبعدها يختفي لوحده.</div>`;
   return d.stories.map((st) => `<div class="row small" style="padding:9px 0;border-bottom:1px solid var(--line)">
     <div style="min-width:0"><div>${st.kind === 'photo' ? 'صورة' : 'نص'}${st.text ? ' · ' + esc(st.text.slice(0, 30)) : ''}</div>
-      <div class="tiny muted">${timeAgo(st.created_at)} · ${st.views ? num(st.views) + ' شاهدوه' : 'لسه محدش شافه'} · فاضل ${leftText(st.left_ms)}</div></div>
+      <div class="tiny muted">${timeAgo(st.created_at)} · ${st.views ? num(st.views) + ' شاهدوه' : 'لسه محدش شافه'} · ${leftText(st.left_ms)}</div></div>
     <button class="pill" data-act="story-del" data-id="${st.id}" style="color:#e06c5a">${icon('close', 13)} حذف</button>
   </div>`).join('');
 }
