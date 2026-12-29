@@ -97,6 +97,11 @@ function render(){
     <div id="tier-rows">${(S.fees.tiers||[]).map((t,i)=>`<div class="fees tierrow"><div><div class="tiny muted" style="margin-bottom:4px">لحد (كم)</div><input class="input tier-max" value="${num(t.max)}" inputmode="decimal"></div><div><div class="tiny muted" style="margin-bottom:4px">السعر (ج)</div><input class="input tier-fee" value="${num(t.fee)}" inputmode="decimal"></div></div>`).join('')}</div>
     <div class="row" style="gap:8px;margin-top:10px"><button class="btn btn-ghost btn-sm" data-do="add-tier">+ شريحة</button><button class="btn btn-primary btn-sm" data-do="save-fees">حفظ</button></div>
   </div>
+  ${(d.menu_drafts&&d.menu_drafts.length)?`<div class="card"><h4>منيوهات مستنية مراجعة</h4>
+    ${d.menu_drafts.map(x=>`<div class="row small" style="padding:8px 0;border-bottom:1px solid var(--line)">
+      <span>${esc(x.shop_name)} <span class="tiny muted">${num(x.count)} صنف · ${x.img?'فيه صورة':'من غير صورة'}</span></span>
+      <span class="tiny muted">${x.updated_at?new Date(x.updated_at).toLocaleDateString('ar-EG-u-nu-latn',{day:'numeric',month:'long'}):''}</span></div>`).join('')}
+  </div>`:''}
   <div class="card"><h4>محفظة العملاء</h4>
     <div class="tiny muted">الرصيد بيتشحن كاش من هنا أو بكود شحن — مفيش بوابة دفع إلكتروني في التطبيق خالص.</div>
     <div class="statgrid" style="margin-top:10px">
