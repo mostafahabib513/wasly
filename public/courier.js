@@ -118,6 +118,7 @@ function render(){
         <div class="row" style="gap:8px;margin-top:8px"><input class="input" id="qd-${t.id}" placeholder="التوصيل (ج)" style="flex:1"><button class="btn btn-primary btn-sm" data-quote="${t.id}">ابعت للعميل يوافق</button></div>
       </div>`:'')}
     <div class="row"><span class="pill">${t.subtotal>0?money(t.total):'السعر عند الطلب'} · ${t.payment==='electronic'?'دفع إلكتروني':'كاش'}</span>
+      <button class="btn btn-ghost btn-sm" data-chat="${t.id}">${icon('phone',14)} شات</button>
       <button class="btn btn-primary btn-sm" data-next="${t.id}" data-st="${t.status==='accepted'?'picked':t.status==='picked'?'on_way':'delivered'}">${
         t.status==='accepted'?'استلمت من المحل':t.status==='picked'?'في الطريق للعميل':'تم التسليم'}</button></div>
   </div>`).join(''):'<div class="empty"><div class="big">مفيش طلبات مسندة ليك</div><div class="small">لما الأدمن يعينك هيظهر هنا</div></div>'}`;
@@ -126,6 +127,8 @@ function render(){
   $('#app').onclick=async(e)=>{
     const c=e.target.closest('[data-claim]');
     if(c){try{const d=await api('/api/courier/orders/'+c.dataset.claim+'/claim',{method:'POST',body:{}});toast('خدت الطلب #'+num(d.order?.no||'')+' — موقعك بدأ يظهر للعميل');ping();await load();await loadPool();render();}catch(err){toast(err.message);await loadPool();render();}return;}
+    const ch=e.target.closest('[data-chat]');
+    if(ch){openChat(ch.dataset.chat);return;}
     const q=e.target.closest('[data-quote]');
     if(q){
       const id=q.dataset.quote;
@@ -163,4 +166,35 @@ function startGPS(){
   setInterval(()=>{const active=S.tasks.some(t=>['accepted','picked','on_way'].includes(t.status));if(!S.online&&!active)return;if(LASTPOS)sendPos(LASTPOS);else ping();},4000);
   setInterval(async()=>{try{await load();if(!LIVE_ON)await loadPool();render();}catch(e){}},5000);
 }
+/* ---------- chat with the customer ---------- */
+let CHAT_ID=null, CHAT_T=null;
+async function openChat(id){
+  CHAT_ID=id;
+  document.getElementById('chat-sheet')?.remove();
+  const w=document.createElement('div'); w.id='chat-sheet'; w.className='sheet-wrap';
+  w.innerHTML=`<div class="sheet" style="max-height:78vh;display:flex;flex-direction:column">
+    <div class="row" style="margin-bottom:10px"><h4 style="margin:0">شات الطلب #${num(id)}</h4><button class="icon-btn" id="chat-x">✕</button></div>
+    <div id="chat-list" style="flex:1;overflow:auto;min-height:120px"></div>
+    <div class="row" style="gap:8px;margin-top:10px"><input class="input" id="chat-in" placeholder="اكتب رسالة…" style="flex:1"><button class="btn btn-primary btn-sm" id="chat-send">إرسال</button></div>
+  </div>`;
+  document.body.appendChild(w);
+  w.querySelector('#chat-x').onclick=()=>{w.remove(); if(CHAT_T) clearInterval(CHAT_T); CHAT_ID=null;};
+  w.querySelector('#chat-send').onclick=async()=>{
+    const inp=w.querySelector('#chat-in'); const text=(inp.value||'').trim(); if(!text) return; inp.value='';
+    try{await api('/api/orders/'+CHAT_ID+'/chat',{method:'POST',body:{text:text}}); await loadChat();}catch(e){toast(e.message);}
+  };
+  await loadChat();
+  if(CHAT_T) clearInterval(CHAT_T);
+  CHAT_T=setInterval(loadChat,4000);
+}
+async function loadChat(){
+  const box=document.getElementById('chat-list'); if(!box||!CHAT_ID){ if(CHAT_T) clearInterval(CHAT_T); return; }
+  try{
+    const d=await api('/api/orders/'+CHAT_ID+'/chat');
+    const me=(S.me||{}).id;
+    box.innerHTML=(d.messages||[]).length?d.messages.map(m=>`<div style="display:flex;justify-content:${m.user_id===me?'flex-start':'flex-end'};margin:6px 0"><div style="max-width:80%;background:${m.user_id===me?'var(--brand)':'var(--surface-3)'};color:${m.user_id===me?'var(--brand-ink)':'var(--text)'};padding:9px 12px;border-radius:14px;font-size:13.5px"><div style="font-size:11px;opacity:.75;margin-bottom:3px">${m.role==='courier'?'أنا':m.role==='admin'?'الإدارة':'العميل'}</div>${m.text}</div></div>`).join(''):`<div class="small muted" style="text-align:center;margin-top:20px">${d.closed?'الشات اتقفل':'مفيش رسايل لسه'}</div>`;
+    box.scrollTop=box.scrollHeight;
+  }catch(e){}
+}
+
 boot();
