@@ -36,6 +36,9 @@ try { db.exec('ALTER TABLE orders ADD COLUMN quote_status TEXT'); } catch (e) {}
 try { db.exec('ALTER TABLE orders ADD COLUMN quote_total REAL'); } catch (e) {}
 try { db.exec('ALTER TABLE orders ADD COLUMN quote_lines TEXT'); } catch (e) {}
 try { db.exec('ALTER TABLE orders ADD COLUMN quote_note TEXT'); } catch (e) {}
+try { db.exec('ALTER TABLE orders ADD COLUMN voice_audio TEXT'); } catch (e) {}
+try { db.exec('ALTER TABLE orders ADD COLUMN voice_mime TEXT'); } catch (e) {}
+try { db.exec('ALTER TABLE orders ADD COLUMN voice_summary TEXT'); } catch (e) {}
 try { db.exec('ALTER TABLE order_items ADD COLUMN note TEXT'); } catch (e) {}
 try { db.exec('ALTER TABLE order_items ADD COLUMN shop_id INTEGER'); } catch (e) {}
 try { db.exec('ALTER TABLE orders ADD COLUMN multi_fee REAL DEFAULT 0'); } catch (e) {}
@@ -494,7 +497,7 @@ function orderView(o, withItems = true, viewer = null) {
   const shopNames = [...new Set(items.map((i) => i.shop_name).filter(Boolean))];
   const customer = db.prepare('SELECT name, phone FROM users WHERE id=?').get(o.user_id);
   return {
-    ...o, no: o.daily_no || null, quote: o.quote_lines ? (() => { try { return JSON.parse(o.quote_lines); } catch (e) { return null; } })() : null, shop_name: (o.shops_count || 1) > 1 ? 'أكتر من محل' : (shop ? shop.name : 'طلب خاص'), shop_img: shop ? shop.img : '/img/cover-market.jpg', items, shops: shopNames,
+    ...o, voice_audio: undefined, has_voice: !!o.voice_audio, voice_summary: o.voice_summary || '', no: o.daily_no || null, quote: o.quote_lines ? (() => { try { return JSON.parse(o.quote_lines); } catch (e) { return null; } })() : null, shop_name: (o.shops_count || 1) > 1 ? 'أكتر من محل' : (shop ? shop.name : 'طلب خاص'), shop_img: shop ? shop.img : '/img/cover-market.jpg', items, shops: shopNames,
     courier: courier ? { id: courier.id, name: courier.name, phone: courier.phone, photo: '/img/courier' + (courier.id % 3) + '.jpg', rating: 4.8, trips: 128, lat: allowLoc ? courier.lat : null, lng: allowLoc ? courier.lng : null, loc_at: allowLoc ? courier.loc_at : null } : null,
     tracking: allowLoc && active, eta, eta_km: km ? Math.round(km * 10) / 10 : null, server_now: now(), dest: DEST,
     customer_name: customer ? customer.name : '',
@@ -927,6 +930,53 @@ app.post('/api/orders/:id/quote/approve', (req, res) => {
   notifyOrder(o.id);
   if (o.courier_id) sseTo(o.courier_id, 'order:quote', { id: o.id, approved: ok });
   res.json({ ok: true, approved: ok, order: orderView(db.prepare('SELECT * FROM orders WHERE id=?').get(o.id), true, req.user) });
+});
+
+// ----- طلب بالصوت: العميل يسجل فويس، السائقين يسمعوه ويبعتوا السعر -----
+const VOICE_LIMIT = 2400000; // ~1.8 ميجا base64
+app.post('/api/orders/voice', (req, res) => {
+  if (!need(req, res)) return;
+  const { audio, mime, summary, address, area, notes, payment, secs } = req.body || {};
+  const a = String(audio || '');
+  if (!/^data:audio\/(webm|ogg|mp4|mpeg|wav)/.test(a)) return res.status(400).json({ error: 'التسجيل مش مقروء' });
+  if (a.length > VOICE_LIMIT) return res.status(413).json({ error: 'التسجيل طويل أوي — سجّل أقل من دقيقة' });
+  if (Number(secs) > 65) return res.status(400).json({ error: 'أقصى مدة ٦٠ ثانية' });
+  if (!address || String(address).trim().length < 6) return res.status(400).json({ error: 'اكتب العنوان بالتفصيل' });
+  const ar = areaByName(area);
+  if (!ar) return res.status(400).json({ error: 'اختار منطقة التوصيل الأول' });
+  const delivery = deliveryFromArea(ar);
+  const service = setting('service_fee');
+  const pay = ['cash', 'electronic'].includes(String(payment)) ? String(payment) : 'cash';
+  const r = db.prepare(`INSERT INTO orders (code,user_id,shop_id,status,subtotal,delivery_fee,service_fee,discount,total,address,notes,payment,created_by,approval,created_at,public_token,area,voice_audio,voice_mime,voice_summary)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+    .run(code('V'), req.user.id, null, 'new', 0, delivery, service, 0, delivery + service, String(address).trim(), String(notes || ''), pay, 'voice', 'none', now(), ptoken(), ar.name, a, String(mime || 'audio/webm'), String(summary || '').slice(0, 300));
+  const oid = Number(r.lastInsertRowid);
+  stampDailyNo(oid);
+  notifyNewOrder(oid);
+  res.json({ order: orderView(db.prepare('SELECT * FROM orders WHERE id=?').get(oid), true, req.user) });
+});
+
+app.get('/api/orders/:id/voice/audio', (req, res) => {
+  if (!need(req, res)) return;
+  const o = db.prepare('SELECT * FROM orders WHERE id=?').get(Number(req.params.id));
+  if (!o || !o.voice_audio) return res.status(404).end();
+  const allowed = req.user.role === 'admin' || req.user.id === o.user_id || req.user.id === o.courier_id;
+  if (!allowed) return res.status(403).end();
+  const m = /^data:([^;]+);base64,(.*)$/.exec(o.voice_audio);
+  if (!m) return res.status(400).end();
+  res.setHeader('Content-Type', m[1]);
+  res.setHeader('Cache-Control', 'private, max-age=300');
+  res.send(Buffer.from(m[2], 'base64'));
+});
+
+app.get('/api/orders/:id/voice', (req, res) => {
+  if (!need(req, res)) return;
+  const o = db.prepare('SELECT * FROM orders WHERE id=?').get(Number(req.params.id));
+  if (!o) return res.status(404).json({ error: 'الطلب مش موجود' });
+  const allowed = req.user.role === 'admin' || req.user.id === o.user_id || req.user.id === o.courier_id;
+  if (!allowed) return res.status(403).json({ error: 'الفويس ده مش متاح لك' });
+  if (!o.voice_audio) return res.status(404).json({ error: 'مفيش فويس على الطلب ده' });
+  res.json({ audio: o.voice_audio, mime: o.voice_mime || 'audio/webm', summary: o.voice_summary || '' });
 });
 
 // ----- شات الطلب بين العميل والسائق -----
