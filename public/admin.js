@@ -16,7 +16,18 @@ async function boot(){
     <button class="btn btn-primary" id="go">دخول</button></div>`;
     $('#go').onclick=async()=>{try{const r=await api('/api/auth/login',{method:'POST',body:{phone:$('#p').value.trim(),password:$('#w').value}});S.me=r.user;location.reload();}catch(e){toast(e.message);}};
     return;}
-  await load(); render();
+  await load(); render(); connectLive();
+}
+let ES=null;
+function chime(){try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;const ac=new AC();const t=ac.currentTime;[0,0.2,0.4].forEach((d,i)=>{const o=ac.createOscillator(),g=ac.createGain();o.type='sine';o.frequency.value=[880,1108,1318][i];g.gain.setValueAtTime(0.0001,t+d);g.gain.exponentialRampToValueAtTime(0.2,t+d+0.02);g.gain.exponentialRampToValueAtTime(0.0001,t+d+0.18);o.connect(g);g.connect(ac.destination);o.start(t+d);o.stop(t+d+0.2);});setTimeout(()=>{try{ac.close();}catch(e){}},1400);}catch(e){}}
+function connectLive(){
+  if(ES||!window.EventSource) return;
+  ES=new EventSource('/api/events');
+  const refresh=async()=>{try{await load();render();}catch(e){}};
+  ES.addEventListener('order:new',(e)=>{let d={};try{d=JSON.parse(e.data);}catch(x){}chime();toast('طلب جديد #'+num(d.no||'')+' — '+(d.shop_name||''),4000);refresh();});
+  ES.addEventListener('order:update',refresh);
+  ES.onopen=()=>{S.live=true;try{render();}catch(e){}};
+  ES.onerror=()=>{S.live=false;};
 }
 async function load(){
   S.data=await api('/api/admin/summary');
@@ -32,9 +43,9 @@ function orderCard(o){
   return `<div class="card">
     <div class="row"><div class="ordhead">
       <img class="shopthumb" src="${o.shop_img||''}" alt="">
-      <div style="min-width:0"><div style="font-weight:600">${esc(o.code)} · ${esc(o.shop_name)}</div>
+      <div style="min-width:0"><div style="font-weight:600">${o.no?'#'+num(o.no)+' · ':''}${esc(o.shop_name)} <span class="tiny muted">${esc(o.code)}</span></div>
       <div class="tiny muted" style="margin-top:3px">${esc(o.customer_name)} · ${esc(o.address||'')}</div></div></div>
-      <div class="tag">${LABEL[o.status]||o.status}</div></div>
+      <div style="text-align:left;flex:none"><div class="tag">${LABEL[o.status]||o.status}</div>${o.approval==='approved'?'<div class="tiny muted" style="margin-top:4px">العميل وافق ✓</div>':o.approval==='pending'?'<div class="tiny" style="margin-top:4px;color:var(--accent)">مستني موافقة العميل</div>':''}</div></div>
     ${o.items.length?`<div class="ordthumbs">${o.items.slice(0,5).map(i=>`<img src="${i.img||''}" alt="${esc(i.name)}">`).join('')}${o.items.length>5?`<span class="more">+${num(o.items.length-5)}</span>`:''}</div>`:''}
     <div class="small" style="margin:8px 0">${o.items.map(i=>esc(i.name)+' ('+num(i.qty)+')').join(' · ')}</div>
     <div class="row small"><span class="muted">الإجمالي</span><b>${money(o.total)}</b></div>
