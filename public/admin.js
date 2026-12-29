@@ -49,6 +49,7 @@ function orderCard(o){
     ${o.items.length?`<div class="ordthumbs">${o.items.slice(0,5).map(i=>`<img src="${i.img||''}" alt="${esc(i.name)}">`).join('')}${o.items.length>5?`<span class="more">+${num(o.items.length-5)}</span>`:''}</div>`:''}
     <div class="small" style="margin:8px 0">${o.items.map(i=>esc(i.name)+' ('+num(i.qty)+')').join(' · ')}</div>
     <div class="row small"><span class="muted">الإجمالي</span><b>${money(o.total)}</b></div>
+    <div class="row small"><span class="muted">طريقة الدفع</span><b>${o.payment==='electronic'?'دفع إلكتروني عند الوصول':'كاش'}</b></div>
     <div class="row ord-actions" style="margin-top:10px;gap:8px">
       ${!o.courier_id?`<select class="input" style="height:44px;flex:1" data-assign="${o.id}">
         <option value="">اختار مندوب</option>${couriers.filter(c=>c.online).map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')}
