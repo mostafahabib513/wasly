@@ -97,7 +97,7 @@ function render(){
     <div class="row"><div class="ordhead">
       <img class="shopthumb" src="${t.shop_img||''}" alt="">
       <div style="min-width:0"><div style="font-weight:600">#${num(t.no||'')} · ${esc(t.shop_name)}</div>
-      <div class="tiny muted" style="margin-top:3px">${esc(t.area||'')} · ${money(t.total)} كاش</div></div></div>
+      <div class="tiny muted" style="margin-top:3px">${esc(t.area||'')} · ${money(t.total)} · ${t.payment==='electronic'?'دفع إلكتروني':'كاش'}</div></div></div>
       <button class="btn btn-primary btn-sm" data-claim="${t.id}">موافق</button></div>
     <div class="small muted" style="margin-top:8px">${esc(t.address||'')}</div>
   </div>`).join(''):'<div class="empty"><div class="small">مفيش طلبات جديدة دلوقتي — أول ما يجي طلب هيوصل هنا لوحده بصوت</div></div>'}
@@ -109,7 +109,7 @@ function render(){
       <div class="tiny muted" style="margin-top:3px">${esc(t.address)}</div></div></div><div class="tag">${LABEL[t.status]||t.status}</div></div>
     ${t.items.length?`<div class="ordthumbs">${t.items.slice(0,5).map(i=>`<img src="${i.img||''}" alt="${esc(i.name)}">`).join('')}${t.items.length>5?`<span class="more">+${num(t.items.length-5)}</span>`:''}</div>`:''}
     <div class="small" style="margin:8px 0">${t.items.map(i=>esc(i.name)+' ('+num(i.qty)+')').join(' · ')}</div>
-    <div class="row"><span class="pill">${money(t.total)} كاش</span>
+    <div class="row"><span class="pill">${money(t.total)} · ${t.payment==='electronic'?'دفع إلكتروني':'كاش'}</span>
       <button class="btn btn-primary btn-sm" data-next="${t.id}" data-st="${t.status==='accepted'?'picked':t.status==='picked'?'on_way':'delivered'}">${
         t.status==='accepted'?'استلمت من المحل':t.status==='picked'?'في الطريق للعميل':'تم التسليم'}</button></div>
   </div>`).join(''):'<div class="empty"><div class="big">مفيش طلبات مسندة ليك</div><div class="small">لما الأدمن يعينك هيظهر هنا</div></div>'}`;
