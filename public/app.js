@@ -1022,14 +1022,14 @@ function viewWallet() {
   if (!d) return `<div class="vpage"><div style="padding:16px 18px">${'<div class="skeleton"></div>'.repeat(3)}</div></div>`;
   const rate = num(d.coins_per_egp);
   const canAll = (d.coins || 0) >= d.min_convert;
-  const WK = { topup: 'شحن', convert: 'تحويل', cashback: 'كاش باك', spend: 'دفع', refund: 'استرجاع', withdraw: 'سحب' };
+  const WK = { topup: 'شحن', convert: 'تحويل', spend: 'دفع', refund: 'استرجاع', withdraw: 'سحب' };
   return `<div class="vpage"><div class="topbar"><button class="icon-btn" data-go="#/account">${icon('back', 18)}</button>
       <div class="who"><div class="addr" style="font-size:19px">محفظتي</div><div class="hello">رصيدك جوه وصلي — كاش بس</div></div></div>
   <div class="card" style="background:linear-gradient(140deg,var(--accent-soft),var(--surface))">
     <div class="row"><div><div class="small muted">الرصيد المتاح</div><div style="font-size:34px;font-weight:700;margin-top:2px;white-space:nowrap">${num(d.balance)} ج</div></div>
       <div style="width:54px;height:54px;border-radius:18px;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;flex:none">${icon('wallet', 26)}</div></div>
     <div class="row" style="margin-top:12px"><span class="tiny muted">دخل ${num(d.total_in)} ج · خارج ${num(Math.abs(d.total_out))} ج</span>
-      <span class="tiny" style="color:var(--ok)">كاش باك ${num(d.cashback_pct)}% على كل طلب مسلّم</span></div>
+      <span class="tiny muted">بيتشحن بكود أو بتحويل كوينز</span></div>
   </div>
   <div class="card"><h4>${icon('plus', 16)} كود شحن</h4>
     <div class="tiny muted" style="margin-bottom:8px">الكود بيجي من الإدارة بعد ما تدفع كاش — اكتبه هنا ويتحول رصيد على طول.</div>
@@ -1049,7 +1049,7 @@ function viewWallet() {
     ${d.log.length ? d.log.map((l) => `<div class="row small" style="padding:8px 0;border-bottom:1px solid var(--line)">
       <div><div>${esc(l.reason || l.kind_label || WK[l.kind] || l.kind)}</div><div class="tiny muted">${timeAgo(l.created_at)}${l.ref ? ' · ' + esc(l.ref) : ''}</div></div>
       <b style="color:${l.amount >= 0 ? 'var(--ok)' : 'var(--muted)'}">${l.amount >= 0 ? '+' : '−'} ${num(Math.abs(l.amount))} ج</b></div>`).join('')
-      : `<div class="fill-empty"><div class="ic">${icon('wallet', 26)}</div><b>المحفظة فاضية</b><div class="small">اشحن بكود، أو حوّل كوينزك، أو استلم كاش باك أول طلب.</div></div>`}
+      : `<div class="fill-empty"><div class="ic">${icon('wallet', 26)}</div><b>المحفظة فاضية</b><div class="small">اشحن بكود من الإدارة، أو حوّل كوينزك لرصيد.</div></div>`}
   </div></div>`;
 }
 function viewLeaderboard() {
@@ -1384,7 +1384,7 @@ function viewAccount() {
   <div class="card" data-go="#/wallet" style="background:linear-gradient(140deg,var(--accent-soft),var(--surface))">
     <div class="row"><div><div class="small muted">محفظتي</div><div style="font-size:26px;font-weight:700;margin-top:2px;white-space:nowrap">${num(S.me.wallet || 0)} ج</div></div>
       <div style="width:48px;height:48px;border-radius:16px;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;flex:none">${icon('wallet', 24)}</div></div>
-    <div class="tiny muted" style="margin-top:8px">كاش باك على الطلبات · كود شحن · تحويل كوينز — اضغط للسجل</div>
+    <div class="tiny muted" style="margin-top:8px">كود شحن · تحويل كوينز · سجل الحركات — اضغط للتفاصيل</div>
   </div>
   <div class="card">
     <div class="row" style="padding:9px 0" data-go="#/coins"><span>${icon('coins', 17)} كوينزي</span><b>${num(S.me.coins)}</b></div>
