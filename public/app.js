@@ -592,7 +592,7 @@ function shopItemsHTML(shop, items) {
   if (!list.length) return `<div class="empty" style="margin:22px 0"><div class="big">${q ? 'مفيش صنف بالاسم ده' : 'مفيش أصناف في التصنيف ده'}</div><div class="small">${q ? 'جرّب كلمة تانية أو شيل البحث' : 'اختار تصنيف تاني'}</div></div>`;
   return list.map((it) => `<button class="itemrow" data-act="open-item" data-shop="${shop.id}" data-item="${it.id}">
       <img class="it" src="${it.img || ''}" alt="${esc(it.name)}" loading="lazy">
-      <div style="flex:1"><div class="nm">${esc(it.name)}</div><div class="pr">${money(it.price)}</div></div>
+      <div style="flex:1"><div class="nm">${esc(it.name)}</div><div class="pr">${it.price > 0 ? money(it.price) : 'السعر عند الطلب'}</div></div>
       <div class="plus">${icon('plus', 17)}</div>
     </button>`).join('');
 }
@@ -681,6 +681,7 @@ function viewCart() {
     <div class="empty"><div class="big">السلة فاضية</div><div class="small">اختار محل وابدأ تضيف</div><div style="margin-top:16px"><button class="btn btn-primary" data-go="#/home">اتفرج على المحلات</button></div></div>`;
   const delivery = baseDelivery ?? 0, service = S.fees.service;
   const total = subtotal + delivery + service + multiFee;
+  const noPrice = lines.some((l) => !(l.price > 0));
   const open = S.summaryOpen;
   return `
   <div class="topbar"><button class="icon-btn" data-go="#/home">${icon('back', 18)}</button>
@@ -690,12 +691,12 @@ function viewCart() {
     <div class="sumline" data-act="toggle-summary">
       <div class="sumthumbs">${lines.slice(0, 3).map((l) => `<img src="${l.img || ''}" alt="">`).join('')}${lines.length > 3 ? `<span class="more">+${num(lines.length - 3)}</span>` : ''}</div>
       <div class="sumbody"><b>${num(lines.reduce((a, b) => a + b.qty, 0))} صنف</b> <span class="muted small">· ${esc(shopName(shopId))}</span></div>
-      <div class="sumtot"><b>${money(subtotal)}</b>${icon(open ? 'chev' : 'back', 15)}</div>
+      <div class="sumtot"><b>${noPrice ? 'السعر عند الطلب' : money(subtotal)}</b>${icon(open ? 'chev' : 'back', 15)}</div>
     </div>
     ${open ? `<div class="line"></div>${lines.map((l) => `<div class="cartline">
       <img src="${l.img || ''}" alt="">
-      <div class="b"><div class="n">${esc(l.name)}</div><div class="p">${money(l.price)} · الكمية ${num(l.qty)} · ${esc(l.shopName)}</div>${l.note ? `<div class="tiny" style="color:var(--accent)">ملاحظة: ${esc(l.note)}</div>` : ''}</div>
-      <b style="font-size:13px">${money(l.price * l.qty)}</b></div>`).join('')}` : ''}
+      <div class="b"><div class="n">${esc(l.name)}</div><div class="p">${l.price > 0 ? money(l.price) : 'السعر عند الطلب'} · الكمية ${num(l.qty)} · ${esc(l.shopName)}</div>${l.note ? `<div class="tiny" style="color:var(--accent)">ملاحظة: ${esc(l.note)}</div>` : ''}</div>
+      <b style="font-size:13px">${l.price > 0 ? money(l.price * l.qty) : '—'}</b></div>`).join('')}` : ''}
   </div>
   <div class="card">
     <h4>التوصيل</h4>
@@ -716,15 +717,16 @@ function viewCart() {
     </div>
   </div>
   <div class="card">
-    <div class="row small"><span class="muted">الأصناف</span><span>${money(subtotal)}</span></div>
+    <div class="row small"><span class="muted">الأصناف</span><span>${noPrice ? 'السعر عند الطلب' : money(subtotal)}</span></div>
     <div class="row small" style="margin-top:8px"><span class="muted">التوصيل${areaObj ? ' — ' + esc(areaObj.name) : ''}</span><span>${money(delivery)}</span></div>
     <div class="row small" style="margin-top:8px"><span class="muted">خدمة التطبيق</span><span>${money(service)}</span></div>
     ${multiFee ? `<div class="row small" style="margin-top:8px"><span class="muted">زيادة أكتر من محل (${num(shops.length)} محلات)</span><span>${money(multiFee)}</span></div>` : ''}
     <div class="line"></div>
-    <div class="row"><b>الإجمالي</b><b style="font-size:18px">${money(total)}</b></div>
+    <div class="row"><b>الإجمالي</b><b style="font-size:18px">${noPrice ? 'السعر عند الطلب' : money(total)}</b></div>
+    ${noPrice ? `<div class="tiny muted" style="margin-top:8px">الأسعار دي مش من منيو مصوّر — السائق هيبعتلك الفاتورة بالسعر النهائي شامل التوصيل، وتوافق عليها قبل ما يشتري.</div>` : ''}
   </div>
   ${outOfRange ? `<div class="card" style="border-color:var(--danger)"><div style="font-weight:600;color:var(--danger)">${icon('pin', 16)} اختار منطقتك الأول</div><div class="small muted" style="margin-top:6px">سعر التوصيل بيتحدد حسب المنطقة.</div></div>` : ''}
-  <div style="margin:0 18px"><button class="btn btn-primary" data-act="place" ${outOfRange ? 'disabled' : ''}>${outOfRange ? 'اختار منطقتك الأول' : 'أكد الأوردر · ' + ((S.pay || 'cash') === 'electronic' ? 'دفع إلكتروني · ' : 'كاش · ') + money(total)}</button></div>
+  <div style="margin:0 18px"><button class="btn btn-primary" data-act="place" ${outOfRange ? 'disabled' : ''}>${outOfRange ? 'اختار منطقتك الأول' : (noPrice ? 'ابعت الطلب — السعر عند الطلب' : 'أكد الأوردر · ' + ((S.pay || 'cash') === 'electronic' ? 'دفع إلكتروني · ' : 'كاش · ') + money(total))}</button></div>
   <div style="height:20px"></div>`;
 }
 function cartMenu() {
@@ -861,6 +863,18 @@ function viewOrder(id) {
       <div class="s">${done ? 'الأوردر اتقفل — شكراً ليك' : (o.eta || eta) ? 'هيوصل بعد ' + num(o.eta || eta) + ' دقيقة' : 'جاري التتبع'}</div></div>
     <span class="chip">${esc(o.code)}</span>
   </div>
+  ${o.quote_status === 'pending' && o.quote ? `<div class="card" style="border-color:var(--accent)">
+    <h4>فاتورة السائق — محتاجة موافقتك</h4>
+    <div class="small muted" style="margin:0 0 10px">السائق بعتلك السعر النهائي شامل التوصيل. وافق قبل ما يشتري.</div>
+    ${o.quote.lines.map((l) => `<div class="row small"><span>${esc(l.name)} × ${num(l.qty)}</span><span>${money(l.price * l.qty)}</span></div>`).join('')}
+    <div class="row small" style="margin-top:6px"><span class="muted">التوصيل</span><span>${money(o.quote.delivery || 0)}</span></div>
+    <div class="line"></div>
+    <div class="row"><b>الإجمالي</b><b style="font-size:17px">${money(o.quote_total)}</b></div>
+    ${o.quote_note ? `<div class="tiny muted" style="margin-top:6px">${esc(o.quote_note)}</div>` : ''}
+    <div class="row" style="gap:10px;margin-top:12px"><button class="btn btn-primary btn-sm" style="flex:1" data-act="q-ok" data-id="${o.id}">موافق على السعر</button>
+    <button class="btn btn-ghost btn-sm" style="flex:1" data-act="q-no" data-id="${o.id}">رفض</button></div>
+  </div>` : ''}
+  ${o.quote_status === 'rejected' ? `<div class="card" style="border-color:var(--danger)"><div class="small">رفضت الفاتورة — السائق مش هيشتري. تقدر تكلمه أو تلغي الطلب.</div></div>` : ''}
   ${o.approval === 'pending' ? `<div class="card" style="border-color:var(--accent)">
     <h4>الأدمن طلب لك بالنيابة</h4>
     <div class="small muted" style="margin-bottom:12px">${o.items.map((i) => esc(i.name) + ' (' + num(i.qty) + ')').join(' · ')}</div>
@@ -1543,6 +1557,13 @@ async function handleAct(act, d, e) {
       return;
     }
     if (act === 'set-theme') { setTheme(d.t); return; }
+    if (act === 'q-ok' || act === 'q-no') {
+      await api('/api/orders/' + d.id + '/quote/approve', { method: 'POST', body: { ok: act === 'q-ok' } });
+      S.data['order:' + d.id] = null;
+      go('#/order/' + d.id);
+      toast(act === 'q-ok' ? 'تمت الموافقة على السعر' : 'رفضت الفاتورة');
+      return;
+    }
     if (act === 'pay') { S.pay = d.v === 'electronic' ? 'electronic' : 'cash'; render(); return; }
     if (act === 'logout') { await api('/api/auth/logout', { method: 'POST' }); S.me = null; S.cart = {}; saveCart(); go('#/home'); return; }
     if (act === 'game-open') return openGame(d.g);
