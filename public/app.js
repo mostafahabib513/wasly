@@ -399,7 +399,7 @@ function reorderCard() {
   return `<div class="card" style="cursor:pointer" data-act="reorder">
     <div class="row"><div style="display:flex;align-items:center;gap:12px">
       <div style="width:44px;height:44px;border-radius:14px;background:var(--brand-soft);color:var(--brand);display:grid;place-items:center">${icon('orders', 21)}</div>
-      <div><div style="font-weight:600">اطلب زي آخر مرة</div><div class="small muted" style="margin-top:2px">${esc(last.shop_name)} · ${num(last.items.reduce((a, b) => a + b.qty, 0))} صنف · ${money(last.total)}</div></div>
+      <div><div style="font-weight:600">اطلب نفس الأوردر السابق</div><div class="small muted" style="margin-top:2px">${esc(last.shop_name)} · ${num(last.items.reduce((a, b) => a + b.qty, 0))} صنف · ${money(last.total)}</div></div>
     </div>${icon('chev', 16)}</div></div>`;
 }
 function dailyCard() {
@@ -684,6 +684,20 @@ function cartLines() {
   const baseDelivery = areaObj ? Number(areaObj.delivery) : 0;
   return { shopId: ids[0], lines, subtotal, shops, multiFee, areaObj, baseDelivery, outOfRange: !areaObj };
 }
+function reorderPrompt() {
+  const last = S.data['last'];
+  if (!last || S.reorderSkip) return '';
+  return `<div class="card" style="border-color:var(--accent)">
+    <div class="row"><div style="display:flex;gap:10px;align-items:center;min-width:0">
+      <div style="width:40px;height:40px;border-radius:13px;background:var(--brand-soft);color:var(--brand);display:grid;place-items:center;flex:none">${icon('orders', 18)}</div>
+      <div style="min-width:0"><div style="font-weight:700">تحب تطلب نفس الأوردر السابق؟</div>
+        <div class="tiny muted" style="margin-top:2px">${esc(last.shop_name)} · ${num(last.items.reduce((a, b) => a + b.qty, 0))} صنف · ${money(last.total)}</div></div>
+    </div></div>
+    <div class="row" style="gap:8px;margin-top:10px">
+      <button class="btn btn-primary btn-sm" style="flex:1" data-act="reorder">حطها في السلة</button>
+      <button class="btn btn-ghost btn-sm" data-act="reorder-skip">لأ شكرًا</button>
+    </div></div>`;
+}
 function viewCart() {
   const { shopId, lines, subtotal, shops, multiFee, areaObj, baseDelivery, outOfRange } = cartLines();
   if (!shopId || !lines.length) return `<div class="topbar"><button class="icon-btn" data-go="#/home">${icon('back', 18)}</button><div class="who"><div class="addr" style="font-size:17px">السلة</div></div></div>
@@ -696,6 +710,7 @@ function viewCart() {
   <div class="topbar"><button class="icon-btn" data-go="#/home">${icon('back', 18)}</button>
     <div class="who"><div class="addr" style="font-size:17px">السلة</div><div class="hello">${shops.length > 1 ? num(shops.length) + ' محلات في أوردر واحد' : esc(shopName(shopId))}</div></div>
     <button class="menu-btn" data-act="cart-menu">⋮</button></div>
+  ${reorderPrompt()}
   <div class="card">
     <div class="sumline" data-act="toggle-summary">
       <div class="sumthumbs">${lines.slice(0, 3).map((l) => `<img src="${l.img || ''}" alt="">`).join('')}${lines.length > 3 ? `<span class="more">+${num(lines.length - 3)}</span>` : ''}</div>
@@ -837,30 +852,12 @@ function openRequestSheet(shopId) {
 const STEPS = [['new', 'الأوردر وصل للمحل', 'المحل بيستلم طلبك'], ['accepted', 'المحل بيجهّز', 'بيحضروا طلبك دلوقتي'], ['picked', 'المندوب استلم', 'الطلب مع المندوب'], ['on_way', 'في الطريق إليك', 'المندوب جاي عليك'], ['delivered', 'تم التسليم', 'بالهنا والشفا']];
 const ORDER_LABEL = { awaiting_approval: 'مستني موافقتك', new: 'عند المحل', accepted: 'بيتجهّز', picked: 'مع المندوب', on_way: 'في الطريق', delivered: 'تم التسليم', cancelled: 'ملغي' };
 const ETA = { new: 25, accepted: 18, picked: 12, on_way: 6, delivered: 0 };
-function recurringSection() {
-  const d = S.data['recurring'];
-  if (!d || !d.recurring || !d.recurring.length) return '';
-  return `<div class="sec-title"><h3>${icon('clock', 15)} طلبات متكررة</h3><span class="small muted">${num(d.recurring.filter((r) => r.active).length)} شغال</span></div>
-  ${d.recurring.map((r) => `<div class="card" style="border-color:${r.active ? 'var(--accent)' : 'var(--line)'}">
-    <div class="row"><div class="ordhead"><img class="shopthumb" src="${r.shop_img || ''}" alt="">
-      <div style="min-width:0"><div style="font-weight:600">${esc(r.shop_name || 'طلب متكرر')}</div>
-        <div class="tiny muted" style="margin-top:3px">${esc(r.freq_label)} · ${num(r.count)} صنف · ${r.active ? 'الجاي ' + new Date(r.next_at).toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'long' }) : 'موقوف'}</div></div></div>
-      <div class="tag">${r.active ? 'شغال' : 'موقوف'}</div></div>
-    <div class="tiny muted" style="margin-top:8px">${r.items.map((i) => esc(i.name) + ' ×' + num(i.qty)).join(' · ')}</div>
-    ${r.missing ? '<div class="tiny" style="color:#e06c5a;margin-top:6px">فيه صنف مش متاح دلوقتي — عدّله قبل ما يتطلب</div>' : ''}
-    <div class="row" style="gap:8px;margin-top:10px">
-      <button class="btn btn-primary btn-sm" style="flex:1" data-act="rec-run" data-id="${r.id}">اطلبها دلوقتي</button>
-      <button class="btn btn-ghost btn-sm" data-act="rec-toggle" data-id="${r.id}" data-on="${r.active ? '1' : '0'}">${r.active ? 'إيقاف' : 'تشغيل'}</button>
-      <button class="btn btn-ghost btn-sm" data-act="rec-del" data-id="${r.id}" style="color:#e06c5a">حذف</button>
-    </div></div>`).join('')}`;
-}
 function viewOrders() {
   const d = S.data['orders'];
   if (!d) return `<div style="padding:16px 18px">${'<div class="skeleton"></div>'.repeat(3)}</div>`;
   const list = d.orders;
   return `<div class="topbar"><div class="who"><div class="addr" style="font-size:19px">طلباتي</div><div class="hello">${num(list.length)} طلب</div></div>
     <button class="icon-btn" data-act="reload">${icon('clock', 18)}</button></div>
-  ${recurringSection()}
   ${(() => { const rq = S.data['requests']?.requests || []; return rq.length ? `<div class="sec-title"><h3>طلباتي الخاصة</h3><span class="small muted">${num(rq.length)}</span></div>` + rq.map(reqCard).join('') : ''; })()}
   ${list.length ? list.map((o) => `<div class="card" data-go="#/order/${o.id}" style="cursor:pointer">
     <div class="row"><div class="ordhead">
@@ -956,14 +953,6 @@ function viewOrder(id) {
     </div>
     ${!done ? `<button class="btn btn-ghost btn-sm" style="width:100%;margin-top:8px" data-act="cancel" data-id="${o.id}">إلغاء الطلب</button>` : ''}
   </div>
-  ${o.status === 'delivered' ? `<div class="card">
-    <h4 style="margin:0 0 4px">${icon('clock', 16)} خليها كل أسبوع</h4>
-    <div class="tiny muted">نفس السلة تتطلب لوحدها كل أسبوع أو كل أسبوعين — وتقدر توقفها وقت ما تحب.</div>
-    <div class="row" style="gap:8px;margin-top:10px">
-      <button class="btn btn-primary btn-sm" style="flex:1" data-act="make-recurring" data-id="${o.id}" data-f="7">كل أسبوع</button>
-      <button class="btn btn-ghost btn-sm" style="flex:1" data-act="make-recurring" data-id="${o.id}" data-f="14">كل أسبوعين</button>
-    </div>
-  </div>` : ''}
   ${o.status === 'delivered' && !o.rating ? `<div class="card"><h4>قيّم الطلب</h4><div class="row" style="gap:8px;justify-content:flex-start">
     ${[1, 2, 3, 4, 5].map((n) => `<button class="icon-btn" data-act="rate" data-id="${o.id}" data-n="${n}" style="color:var(--accent)">${icon('star', 18)}</button>`).join('')}
   </div></div>` : ''}
@@ -1656,6 +1645,7 @@ async function handleAct(act, d, e) {
       toast('الأوردر وصل للمحل');
       return;
     }
+    if (act === 'reorder-skip') { S.reorderSkip = true; render(); return; }
     if (act === 'reorder') {
       const last = S.data['last'];
       if (!last) return;
@@ -1790,17 +1780,6 @@ async function handleAct(act, d, e) {
     if (act === 'menu-add-row') { S.menuRows = readMenuRows(); S.menuRows.push({ name: '', price: '' }); S.data['menu'] = { ...(S.data['menu'] || {}), draft: { ...((S.data['menu'] || {}).draft || {}), items: S.menuRows } }; render(); return; }
     if (act === 'menu-save') { await saveMenuDraft(false); return; }
     if (act === 'menu-publish') { await saveMenuDraft(true); return; }
-    if (act === 'make-recurring') {
-      try {
-        await api('/api/recurring', { method: 'POST', body: { orderId: Number(d.id), freq_days: Number(d.f) || 7 } });
-        S.data['recurring'] = await api('/api/recurring');
-        render(); toast('اتحفظ — هنعملك نفس الطلب لوحده');
-      } catch (e) { toast(e.message); }
-      return;
-    }
-    if (act === 'rec-toggle') { await api('/api/recurring/' + d.id + '/toggle', { method: 'POST', body: {} }); S.data['recurring'] = await api('/api/recurring'); render(); toast(d.on === '1' ? 'اتوقف' : 'اتشغل تاني'); return; }
-    if (act === 'rec-run') { try { const r = await api('/api/recurring/' + d.id + '/run', { method: 'POST', body: {} }); S.data['recurring'] = await api('/api/recurring'); go('#/order/' + r.order.id); toast('اتعمل الطلب'); } catch (e) { toast(e.message); } return; }
-    if (act === 'rec-del') { if (!confirm('تحذف الطلب المتكرر ده؟')) return; await api('/api/recurring/' + d.id + '/delete', { method: 'POST', body: {} }); S.data['recurring'] = await api('/api/recurring'); render(); toast('اتحذف'); return; }
     if (act === 'story-compose') { openStorySheet(); return; }
     if (act === 'story-kind') { S.storyKind = d.k; const b = $('#story-sheet'); if (b) { $('#st-body').innerHTML = storySheetBody(); } return; }
     if (act === 'story-post') { await postStory(); return; }
@@ -1985,11 +1964,15 @@ async function ensureData(r) {
   const k = () => r.split('/')[2];
   if (r === '#/home' && S.me && !S.daily) { api('/api/daily').then((d) => { S.daily = d; render(); }).catch(() => {}); }
   if (r.startsWith('#/shop/')) { const id = k(); if (S.shopKey !== id) { S.shopKey = id; S.shopQ = ''; S.shopSort = 'default'; S.shopCat = 'الكل'; } if (!S.data['shop:' + id]) { S.data['shop:' + id] = await api('/api/shops/' + id); render(); } return; }
-  if (r === '#/cart') { const shopId = Object.keys(S.cart)[0]; if (shopId && !S.data['shop:' + shopId]) { S.data['shop:' + shopId] = await api('/api/shops/' + shopId); render(); } return; }
+  if (r === '#/cart') {
+    const shopId = Object.keys(S.cart)[0];
+    if (shopId && !S.data['shop:' + shopId]) { S.data['shop:' + shopId] = await api('/api/shops/' + shopId); render(); }
+    if (!S.data['last']) { try { S.data['last'] = (await api('/api/reorder')).order; render(); } catch (e) { S.data['last'] = null; } }
+    return;
+  }
   if (r === '#/orders') {
     const prev = S.data['requests']?.requests || [];
-    const [ord, reqs, rec] = await Promise.all([api('/api/orders'), api('/api/requests'), api('/api/recurring').catch(() => ({ recurring: [] }))]);
-    S.data['recurring'] = rec;
+    const [ord, reqs] = await Promise.all([api('/api/orders'), api('/api/requests')]);
     const changed = JSON.stringify(reqs) !== JSON.stringify(S.data['requests']);
     S.data['orders'] = ord;
     S.data['requests'] = reqs;
