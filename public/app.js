@@ -341,7 +341,7 @@ function viewAuth() {
   if (S.mustSet) {
     return `<div class="authwrap">
       <button class="icon-btn auth-theme" data-theme-toggle>${themeIcon()}</button>
-      <img class="authlogo" src="/icon/logo.png" alt="وصلي">
+      <img class="authlogo logo-dark" src="/icon/logo.png" alt="وصلي"><img class="authlogo logo-light" src="/icon/logo-copper.png" alt="وصلي">
       <div class="authcard">
         <h2 class="authh">حدد باسوردك</h2>
         <div class="small muted" style="margin:0 0 16px">أول دخول لحسابك — اختار باسورد تعرفه، وتقدر تغيّره وقت ما تحب من «حسابي».</div>
@@ -354,7 +354,7 @@ function viewAuth() {
   const signup = (S.authTab || 'login') === 'signup';
   return `<div class="authwrap">
     <button class="icon-btn auth-theme" data-theme-toggle>${themeIcon()}</button>
-    <img class="authlogo" src="/icon/logo.png" alt="وصلي">
+    <img class="authlogo logo-dark" src="/icon/logo.png" alt="وصلي"><img class="authlogo logo-light" src="/icon/logo-copper.png" alt="وصلي">
     <div class="authcard">
       <div class="seg" style="margin:0 0 16px" id="authtabs">
         <button class="${signup ? '' : 'on'}" data-act="authtab" data-tab="login">دخول</button>
