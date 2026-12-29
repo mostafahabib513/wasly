@@ -39,6 +39,8 @@ try { db.exec('ALTER TABLE orders ADD COLUMN quote_note TEXT'); } catch (e) {}
 try { db.exec('ALTER TABLE orders ADD COLUMN voice_audio TEXT'); } catch (e) {}
 try { db.exec('ALTER TABLE orders ADD COLUMN voice_mime TEXT'); } catch (e) {}
 try { db.exec('ALTER TABLE orders ADD COLUMN voice_summary TEXT'); } catch (e) {}
+try { db.exec('ALTER TABLE orders ADD COLUMN addr_audio TEXT'); } catch (e) {}
+try { db.exec('ALTER TABLE orders ADD COLUMN addr_mime TEXT'); } catch (e) {}
 try { db.exec('ALTER TABLE order_items ADD COLUMN note TEXT'); } catch (e) {}
 try { db.exec('ALTER TABLE order_items ADD COLUMN shop_id INTEGER'); } catch (e) {}
 try { db.exec('ALTER TABLE orders ADD COLUMN multi_fee REAL DEFAULT 0'); } catch (e) {}
@@ -121,6 +123,14 @@ function shopMenu(icon, shopIndex) {
   return out;
 }
 
+// مرة واحدة: منيو الأصناف الوهمية اللي كانت في المحلات اللي مبعتتش صور منيو
+try {
+  const flag = db.prepare("SELECT value FROM settings WHERE key='menus_cleaned_v1'").get();
+  if (!flag) {
+    db.exec("DELETE FROM items WHERE shop_id NOT IN (SELECT id FROM shops WHERE name='الديب')");
+    db.prepare("INSERT OR REPLACE INTO settings (key,value) VALUES ('menus_cleaned_v1','1')").run();
+  }
+} catch (e) {}
 if (!db.prepare('SELECT COUNT(*) c FROM sections').get().c) {
   const insSec = db.prepare('INSERT INTO sections (name, icon, sort) VALUES (?,?,?)');
   const insShop = db.prepare('INSERT INTO shops (section_id, name, tagline, rating, reviews, minutes, distance_km, badge, sort, img) VALUES (?,?,?,?,?,?,?,?,?,?)');
@@ -132,8 +142,8 @@ if (!db.prepare('SELECT COUNT(*) c FROM sections').get().c) {
       const tag = { breakfast: 'فطار بلدي طازة', market: 'بقالة وطلبات البيت', butcher: 'لحوم وفراخ طازة', grill: 'مشويات على الفحم', sweets: 'حلويات شرقية وغربية', pharmacy: 'دوا وصيدلية', frozen: 'مجمدات', fateer: 'فطير مشلتت', snacks: 'تسالي ومكسرات', home: 'أدوات منزلية', furniture: 'مفروشات', tuktuk: 'مشاوير توكتوك' }[icon] || '';
       const sr = insShop.run(sid, shop, tag, (4.5 + Math.random() * 0.5).toFixed(1), 20 + Math.floor(Math.random() * 300), 15 + Math.floor(Math.random() * 25), (0.4 + Math.random() * 3).toFixed(1), i === 0 ? 'الأكثر طلباً' : '', i, '/img/cover-' + icon + '.jpg');
       const shopId = Number(sr.lastInsertRowid);
-      const keepPrice = shop === 'الديب'; // أسعار مشويات الديب جاية من صور مصطفى — الباقي «السعر عند الطلب»
-      shopMenu(icon, i).forEach(([n, p, im], k) => insItem.run(shopId, n, keepPrice ? p : 0, k, '/img/' + im + '.jpg'));
+      // المطاعم اللي مبعتتش صور منيو بتفضل من غير منيو خالص — العميل بيكتب طلبه أو بيسجله بالصوت
+      if (shop === 'الديب') shopMenu(icon, i).forEach(([n, p, im], k) => insItem.run(shopId, n, p, k, '/img/' + im + '.jpg'));
     });
   });
 }
@@ -581,7 +591,7 @@ function orderView(o, withItems = true, viewer = null) {
   const shopNames = [...new Set(items.map((i) => i.shop_name).filter(Boolean))];
   const customer = db.prepare('SELECT name, phone FROM users WHERE id=?').get(o.user_id);
   return {
-    ...o, voice_audio: undefined, has_voice: !!o.voice_audio, voice_summary: o.voice_summary || '', no: o.daily_no || null, quote: o.quote_lines ? (() => { try { return JSON.parse(o.quote_lines); } catch (e) { return null; } })() : null, shop_name: (o.shops_count || 1) > 1 ? 'أكتر من محل' : (shop ? shop.name : 'طلب خاص'), shop_img: shop ? shop.img : '/img/cover-market.jpg', items, shops: shopNames,
+    ...o, voice_audio: undefined, addr_audio: undefined, has_voice: !!o.voice_audio, has_addr_voice: !!o.addr_audio, voice_summary: o.voice_summary || '', no: o.daily_no || null, quote: o.quote_lines ? (() => { try { return JSON.parse(o.quote_lines); } catch (e) { return null; } })() : null, shop_name: (o.shops_count || 1) > 1 ? 'أكتر من محل' : (shop ? shop.name : 'طلب خاص'), shop_img: shop ? shop.img : '/img/cover-market.jpg', items, shops: shopNames,
     courier: courier ? { id: courier.id, name: courier.name, phone: courier.phone, photo: '/img/courier' + (courier.id % 3) + '.jpg', rating: 4.8, trips: 128, lat: allowLoc ? courier.lat : null, lng: allowLoc ? courier.lng : null, loc_at: allowLoc ? courier.loc_at : null } : null,
     tracking: allowLoc && active, eta, eta_km: km ? Math.round(km * 10) / 10 : null, server_now: now(), dest: DEST,
     customer_name: customer ? customer.name : '',
@@ -590,11 +600,14 @@ function orderView(o, withItems = true, viewer = null) {
 
 function placeOrder(userId, body) {
   const { shopId, items, address, notes } = body || {};
+  const addrAudio = String((body || {}).addrAudio || '');
+  if (addrAudio && !/^data:audio\/(webm|ogg|mp4|mpeg|wav)/.test(addrAudio)) throw httpError(400, 'تسجيل العنوان مش مقروء');
+  if (addrAudio.length > 2400000) throw httpError(413, 'تسجيل العنوان طويل — سجّل أقل من دقيقة');
   const payMethod = ['cash', 'electronic'].includes(String((body || {}).payment)) ? String(body.payment) : 'cash';
   const firstShopId = Number(shopId) || null;
   const firstShop = firstShopId ? db.prepare('SELECT * FROM shops WHERE id=?').get(firstShopId) : null;
   if (!Array.isArray(items) || !items.length) throw httpError(400, 'السلة فاضية');
-  if (!address || String(address).trim().length < 6) throw httpError(400, 'اكتب العنوان بالتفصيل');
+  if ((!address || String(address).trim().length < 6) && !addrAudio) throw httpError(400, 'اكتب عنوان التوصيل أو سجّله بصوتك');
 
   let subtotal = 0;
   const rows = [];
@@ -622,8 +635,9 @@ function placeOrder(userId, body) {
   const total = subtotal + delivery + service;
   const r = db.prepare(`INSERT INTO orders (code,user_id,shop_id,status,subtotal,delivery_fee,service_fee,discount,total,address,notes,payment,created_by,approval,created_at,public_token,multi_fee,shops_count,area)
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-    .run(code('W'), userId, rows[0].shopId, 'new', subtotal, delivery, service, discount, total, String(address).trim(), String(notes || ''), payMethod, 'customer', 'none', now(), ptoken(), multiFee, shopsCount, area.name);
+    .run(code('W'), userId, rows[0].shopId, 'new', subtotal, delivery, service, discount, total, String(address || '').trim(), String(notes || ''), payMethod, 'customer', 'none', now(), ptoken(), multiFee, shopsCount, area.name);
   const oid = Number(r.lastInsertRowid);
+  if (addrAudio) db.prepare('UPDATE orders SET addr_audio=?, addr_mime=? WHERE id=?').run(addrAudio, String((body || {}).addrMime || 'audio/webm'), oid);
   stampDailyNo(oid);
   for (const { item, qty, unit, label, note, shopId: sid } of rows) db.prepare('INSERT INTO order_items (order_id,item_id,name,price,qty,img,note,shop_id) VALUES (?,?,?,?,?,?,?,?)').run(oid, item.id, label, unit, qty, item.img || '', note || '', sid);
   notifyNewOrder(oid);
@@ -1152,6 +1166,8 @@ const VOICE_LIMIT = 2400000; // ~1.8 ميجا base64
 app.post('/api/orders/voice', (req, res) => {
   if (!need(req, res)) return;
   const { audio, mime, summary, address, area, notes, payment, secs } = req.body || {};
+  const voiceShopId = Number((req.body || {}).shopId) || null;
+  const voiceShop = voiceShopId ? db.prepare('SELECT id, name FROM shops WHERE id=?').get(voiceShopId) : null;
   const a = String(audio || '');
   if (!/^data:audio\/(webm|ogg|mp4|mpeg|wav)/.test(a)) return res.status(400).json({ error: 'التسجيل مش مقروء' });
   if (a.length > VOICE_LIMIT) return res.status(413).json({ error: 'التسجيل طويل أوي — سجّل أقل من دقيقة' });
@@ -1164,11 +1180,25 @@ app.post('/api/orders/voice', (req, res) => {
   const pay = ['cash', 'electronic'].includes(String(payment)) ? String(payment) : 'cash';
   const r = db.prepare(`INSERT INTO orders (code,user_id,shop_id,status,subtotal,delivery_fee,service_fee,discount,total,address,notes,payment,created_by,approval,created_at,public_token,area,voice_audio,voice_mime,voice_summary)
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-    .run(code('V'), req.user.id, null, 'new', 0, delivery, service, 0, delivery + service, String(address).trim(), String(notes || ''), pay, 'voice', 'none', now(), ptoken(), ar.name, a, String(mime || 'audio/webm'), String(summary || '').slice(0, 300));
+    .run(code('V'), req.user.id, voiceShop ? voiceShop.id : null, 'new', 0, delivery, service, 0, delivery + service, String(address).trim(), String(notes || ''), pay, 'voice', 'none', now(), ptoken(), ar.name, a, String(mime || 'audio/webm'), String(summary || '').slice(0, 300));
   const oid = Number(r.lastInsertRowid);
   stampDailyNo(oid);
   notifyNewOrder(oid);
   res.json({ order: orderView(db.prepare('SELECT * FROM orders WHERE id=?').get(oid), true, req.user) });
+});
+
+app.get('/api/orders/:id/addr/audio', (req, res) => {
+  if (!need(req, res)) return;
+  const o = db.prepare('SELECT * FROM orders WHERE id=?').get(Number(req.params.id));
+  if (!o || !o.addr_audio) return res.status(404).end();
+  const poolOrder = req.user.role === 'courier' && !o.courier_id && ['new', 'awaiting_approval'].includes(o.status);
+  if (req.user.role !== 'admin' && o.user_id !== req.user.id && o.courier_id !== req.user.id && !poolOrder) return res.status(403).end();
+  const m = /^data:(audio\/[a-z0-9.+-]+);base64,(.*)$/i.exec(o.addr_audio);
+  if (!m) return res.status(404).end();
+  const buf = Buffer.from(m[2], 'base64');
+  res.setHeader('Content-Type', m[1]);
+  res.setHeader('Cache-Control', 'private, max-age=86400');
+  res.send(buf);
 });
 
 app.get('/api/orders/:id/voice/audio', (req, res) => {
