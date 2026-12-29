@@ -89,6 +89,7 @@ function render(){
     <div id="cmap" style="margin-top:12px"></div>
     <div class="row" style="gap:8px">
       <a class="btn btn-ghost btn-sm" style="flex:1" href="tel:${esc(activeTask().customer_phone||'')}">${icon('phone',16)} العميل</a>
+      <button class="btn btn-ghost btn-sm" style="flex:1" data-chat="${activeTask().id}">${icon('chat',14)} شات</button>
       <button class="btn btn-primary btn-sm" style="flex:1" data-next="${activeTask().id}" data-st="${activeTask().status==='accepted'?'picked':activeTask().status==='picked'?'on_way':'delivered'}">${
         activeTask().status==='accepted'?'استلمت من المحل':activeTask().status==='picked'?'في الطريق للعميل':'تم التسليم'}</button>
     </div></div>` : ''}
