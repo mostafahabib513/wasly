@@ -50,7 +50,7 @@ try { db.exec('ALTER TABLE users ADD COLUMN wallet REAL DEFAULT 0'); } catch (e)
 db.exec("CREATE TABLE IF NOT EXISTS wallet_log (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, amount REAL NOT NULL, kind TEXT NOT NULL, reason TEXT DEFAULT '', ref TEXT DEFAULT '', created_at INTEGER)");
 db.exec("CREATE TABLE IF NOT EXISTS recharge_codes (code TEXT PRIMARY KEY, amount REAL NOT NULL, used_by INTEGER, used_at INTEGER, created_at INTEGER)");
 db.exec(`CREATE TABLE IF NOT EXISTS requests (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT UNIQUE, user_id INTEGER NOT NULL, shop_id INTEGER, text TEXT NOT NULL, qty INTEGER DEFAULT 1, img TEXT DEFAULT '', status TEXT DEFAULT 'new', price REAL, admin_note TEXT DEFAULT '', order_id INTEGER, created_at INTEGER, quoted_at INTEGER, decided_at INTEGER)`);
-const FEE_DEFAULTS = { delivery_fee: '10', service_fee: '2.5', multi_shop_fee: '10', cashback_pct: '2' };
+const FEE_DEFAULTS = { delivery_fee: '10', service_fee: '2.5', multi_shop_fee: '10' };
 for (const [k, v] of Object.entries(FEE_DEFAULTS)) db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?,?)').run(k, v);
 db.prepare("UPDATE settings SET value='2.5' WHERE key='service_fee' AND value IN ('2','2.0')").run();
 const setting = (k) => { const r = db.prepare('SELECT value FROM settings WHERE key=?').get(k); return Number(r ? r.value : FEE_DEFAULTS[k]); };
@@ -664,7 +664,7 @@ function addWallet(userId, amount, kind, reason, ref) {
   db.prepare('INSERT INTO wallet_log (user_id, amount, kind, reason, ref, created_at) VALUES (?,?,?,?,?,?)').run(userId, amt, kind, reason || '', ref || '', now());
   return amt;
 }
-const WALLET_LABEL = { topup: 'شحن رصيد', convert: 'تحويل كوينز', cashback: 'كاش باك', spend: 'دفع من الرصيد', refund: 'استرجاع', withdraw: 'سحب' };
+const WALLET_LABEL = { topup: 'شحن رصيد', convert: 'تحويل كوينز', spend: 'دفع من الرصيد', refund: 'استرجاع', withdraw: 'سحب' };
 app.get('/api/wallet', (req, res) => {
   if (!need(req, res)) return;
   const log = db.prepare('SELECT amount, kind, reason, ref, created_at FROM wallet_log WHERE user_id=? ORDER BY id DESC LIMIT 60').all(req.user.id)
@@ -674,7 +674,6 @@ app.get('/api/wallet', (req, res) => {
     balance: walletBalance(req.user.id), log,
     total_in: round2(sums.inn), total_out: round2(sums.out),
     coins: req.user.coins, coins_per_egp: COINS_PER_EGP, min_convert: MIN_CONVERT,
-    cashback_pct: Number(setting('cashback_pct')) || 0,
   });
 });
 app.post('/api/wallet/redeem', (req, res) => {
@@ -878,12 +877,7 @@ app.post('/api/courier/orders/:id/status', (req, res) => {
   if (!allowed.includes(next)) return res.status(400).json({ error: 'حالة غير معروفة' });
   const stamp = next === 'accepted' ? 'accepted_at' : next === 'picked' ? 'picked_at' : next === 'delivered' ? 'delivered_at' : null;
   db.prepare(`UPDATE orders SET status=?${stamp ? ', ' + stamp + '=?' : ''} WHERE id=?`).run(...(stamp ? [next, now(), o.id] : [next, o.id]));
-  if (next === 'delivered') {
-    addCoins(o.user_id, COIN.order, 'طلب توصيل', o.code);
-    const pct = Number(setting('cashback_pct')) || 0;
-    const cb = round2((Number(o.total) || 0) * pct / 100);
-    if (cb > 0) addWallet(o.user_id, cb, 'cashback', 'كاش باك ' + pct + '% على الطلب', o.code);
-  }
+  if (next === 'delivered') addCoins(o.user_id, COIN.order, 'طلب توصيل', o.code);
   notifyOrder(o.id);
   res.json({ ok: true, order: orderView(db.prepare('SELECT * FROM orders WHERE id=?').get(o.id)) });
 });
@@ -1084,7 +1078,6 @@ app.get('/api/admin/summary', (req, res) => {
   const owners = db.prepare("SELECT u.id, u.name, u.phone, u.shop_id, s.name shop_name FROM users u LEFT JOIN shops s ON s.id=u.shop_id WHERE u.role='owner' ORDER BY u.id DESC LIMIT 30").all();
   const wallet = {
     total: round2(db.prepare('SELECT COALESCE(SUM(wallet),0) s FROM users').get().s),
-    cashback_today: round2(db.prepare("SELECT COALESCE(SUM(amount),0) s FROM wallet_log WHERE kind='cashback' AND created_at > ?").get(now() - 864e5).s),
     codes_unused: db.prepare('SELECT COUNT(*) c FROM recharge_codes WHERE used_by IS NULL').get().c,
   };
   res.json({ orders: orders.map(o => orderView(o, true, req.user)), couriers, stats, customers, requests, owners, wallet });
@@ -1341,7 +1334,7 @@ app.post('/api/admin/items/bulk', (req, res) => {
 
 app.get('/api/admin/settings', (req, res) => {
   if (!need(req, res, ['admin'])) return;
-  res.json({ delivery: feeForKm(0) ?? setting('delivery_fee'), service: setting('service_fee'), multi: setting('multi_shop_fee'), tiers: deliveryTiers(), maxKm: maxDeliveryKm(), cashback: Number(setting('cashback_pct')) || 0 });
+  res.json({ delivery: feeForKm(0) ?? setting('delivery_fee'), service: setting('service_fee'), multi: setting('multi_shop_fee'), tiers: deliveryTiers(), maxKm: maxDeliveryKm() });
 });
 app.post('/api/admin/settings', (req, res) => {
   if (!need(req, res, ['admin'])) return;
@@ -1352,18 +1345,13 @@ app.post('/api/admin/settings', (req, res) => {
   db.prepare("INSERT INTO settings (key,value) VALUES ('delivery_fee',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(String(d));
   db.prepare("INSERT INTO settings (key,value) VALUES ('service_fee',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(String(s));
   db.prepare("INSERT INTO settings (key,value) VALUES ('multi_shop_fee',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(String(m));
-  if (b.cashback !== undefined) {
-    const cb = Number(b.cashback);
-    if (!(cb >= 0) || cb > 20) return res.status(400).json({ error: 'الكاش باك من 0 لـ 20%' });
-    db.prepare("INSERT INTO settings (key,value) VALUES ('cashback_pct',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(String(cb));
-  }
   if (Array.isArray(b.tiers) && b.tiers.length) {
     const clean = b.tiers.map((t) => ({ max: Math.max(0, Number(t.max) || 0), fee: Math.max(0, Number(t.fee) || 0) }))
       .filter((t) => t.max > 0).sort((x, y) => x.max - y.max).slice(0, 8);
     if (!clean.length) return res.status(400).json({ error: 'شرائح المسافة غير صحيحة' });
     db.prepare("INSERT INTO settings (key,value) VALUES ('delivery_tiers',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(JSON.stringify(clean));
   }
-  res.json({ delivery: feeForKm(0) ?? d, service: s, multi: m, tiers: deliveryTiers(), maxKm: maxDeliveryKm(), cashback: Number(setting('cashback_pct')) || 0 });
+  res.json({ delivery: feeForKm(0) ?? d, service: s, multi: m, tiers: deliveryTiers(), maxKm: maxDeliveryKm() });
 });
 
 // ----- admin: cash top-ups and recharge codes (no card gateway anywhere) -----
