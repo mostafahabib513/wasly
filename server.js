@@ -46,8 +46,11 @@ try { db.exec('ALTER TABLE orders ADD COLUMN shops_count INTEGER DEFAULT 1'); } 
 try { db.exec('ALTER TABLE orders ADD COLUMN area TEXT'); } catch (e) {}
 try { db.exec('ALTER TABLE orders ADD COLUMN daily_no INTEGER'); } catch (e) {}
 try { db.exec('ALTER TABLE orders ADD COLUMN day_key TEXT'); } catch (e) {}
+try { db.exec('ALTER TABLE users ADD COLUMN wallet REAL DEFAULT 0'); } catch (e) {}
+db.exec("CREATE TABLE IF NOT EXISTS wallet_log (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, amount REAL NOT NULL, kind TEXT NOT NULL, reason TEXT DEFAULT '', ref TEXT DEFAULT '', created_at INTEGER)");
+db.exec("CREATE TABLE IF NOT EXISTS recharge_codes (code TEXT PRIMARY KEY, amount REAL NOT NULL, used_by INTEGER, used_at INTEGER, created_at INTEGER)");
 db.exec(`CREATE TABLE IF NOT EXISTS requests (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT UNIQUE, user_id INTEGER NOT NULL, shop_id INTEGER, text TEXT NOT NULL, qty INTEGER DEFAULT 1, img TEXT DEFAULT '', status TEXT DEFAULT 'new', price REAL, admin_note TEXT DEFAULT '', order_id INTEGER, created_at INTEGER, quoted_at INTEGER, decided_at INTEGER)`);
-const FEE_DEFAULTS = { delivery_fee: '10', service_fee: '2.5', multi_shop_fee: '10' };
+const FEE_DEFAULTS = { delivery_fee: '10', service_fee: '2.5', multi_shop_fee: '10', cashback_pct: '2' };
 for (const [k, v] of Object.entries(FEE_DEFAULTS)) db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?,?)').run(k, v);
 db.prepare("UPDATE settings SET value='2.5' WHERE key='service_fee' AND value IN ('2','2.0')").run();
 const setting = (k) => { const r = db.prepare('SELECT value FROM settings WHERE key=?').get(k); return Number(r ? r.value : FEE_DEFAULTS[k]); };
@@ -223,7 +226,7 @@ function need(req, res, roles) {
   }
   return true;
 }
-const publicUser = (u) => ({ id: u.id, phone: u.phone, name: u.name, role: u.role, address: u.address, coins: u.coins, shop_id: u.shop_id || null, photo: u.photo || '' });
+const publicUser = (u) => ({ id: u.id, phone: u.phone, name: u.name, role: u.role, address: u.address, coins: u.coins, wallet: Math.round((Number(u.wallet) || 0) * 100) / 100, shop_id: u.shop_id || null, photo: u.photo || '' });
 const masked = (phone) => phone ? phone.slice(0, 3) + '*****' + phone.slice(-2) : '';
 
 // ----- auth -----
@@ -646,6 +649,59 @@ app.get('/api/leaderboard', (req, res) => {
   res.json({ rows, rank: idx + 1, mine: mine.pts, gap: above ? above.pts - mine.pts : 0, month_start: ms, players: rows.length });
 });
 
+// ----- wallet: real balance kept inside the app, cash only, no online gateway -----
+const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+const COINS_PER_EGP = 10;      // كل 10 كوينز = 1 جنيه
+const MIN_CONVERT = 50;        // أقل تحويل 50 كوينز
+function walletBalance(userId) {
+  const r = db.prepare('SELECT wallet FROM users WHERE id=?').get(userId);
+  return r ? round2(r.wallet) : 0;
+}
+function addWallet(userId, amount, kind, reason, ref) {
+  const amt = round2(amount);
+  if (!amt) return 0;
+  db.prepare('UPDATE users SET wallet = ROUND(COALESCE(wallet,0) + ?, 2) WHERE id=?').run(amt, userId);
+  db.prepare('INSERT INTO wallet_log (user_id, amount, kind, reason, ref, created_at) VALUES (?,?,?,?,?,?)').run(userId, amt, kind, reason || '', ref || '', now());
+  return amt;
+}
+const WALLET_LABEL = { topup: 'شحن رصيد', convert: 'تحويل كوينز', cashback: 'كاش باك', spend: 'دفع من الرصيد', refund: 'استرجاع', withdraw: 'سحب' };
+app.get('/api/wallet', (req, res) => {
+  if (!need(req, res)) return;
+  const log = db.prepare('SELECT amount, kind, reason, ref, created_at FROM wallet_log WHERE user_id=? ORDER BY id DESC LIMIT 60').all(req.user.id)
+    .map((l) => ({ ...l, kind_label: WALLET_LABEL[l.kind] || l.kind }));
+  const sums = db.prepare("SELECT COALESCE(SUM(CASE WHEN amount>0 THEN amount END),0) inn, COALESCE(SUM(CASE WHEN amount<0 THEN amount END),0) out FROM wallet_log WHERE user_id=?").get(req.user.id);
+  res.json({
+    balance: walletBalance(req.user.id), log,
+    total_in: round2(sums.inn), total_out: round2(sums.out),
+    coins: req.user.coins, coins_per_egp: COINS_PER_EGP, min_convert: MIN_CONVERT,
+    cashback_pct: Number(setting('cashback_pct')) || 0,
+  });
+});
+app.post('/api/wallet/redeem', (req, res) => {
+  if (!need(req, res)) return;
+  const code = String((req.body || {}).code || '').trim().toUpperCase().replace(/\s+/g, '');
+  if (!code) return res.status(400).json({ error: 'اكتب كود الشحن' });
+  const c = db.prepare('SELECT * FROM recharge_codes WHERE code=?').get(code);
+  if (!c) return res.status(404).json({ error: 'الكود غلط أو مش موجود' });
+  if (c.used_by) return res.status(409).json({ error: 'الكود ده اتستخدم قبل كده' });
+  const claim = db.prepare('UPDATE recharge_codes SET used_by=?, used_at=? WHERE code=? AND used_by IS NULL').run(req.user.id, now(), code);
+  if (!claim.changes) return res.status(409).json({ error: 'الكود ده اتستخدم قبل كده' });
+  addWallet(req.user.id, c.amount, 'topup', 'كود شحن', code);
+  res.json({ ok: true, amount: round2(c.amount), balance: walletBalance(req.user.id) });
+});
+app.post('/api/wallet/convert', (req, res) => {
+  if (!need(req, res)) return;
+  const coins = Math.floor(Number((req.body || {}).coins) || 0);
+  if (coins < MIN_CONVERT) return res.status(400).json({ error: 'أقل تحويل ' + MIN_CONVERT + ' كوينز' });
+  const u = db.prepare('SELECT coins FROM users WHERE id=?').get(req.user.id);
+  if ((Number(u.coins) || 0) < coins) return res.status(400).json({ error: 'كوينزك مش كفاية' });
+  const egp = round2(coins / COINS_PER_EGP);
+  db.prepare('UPDATE users SET coins = coins - ? WHERE id=?').run(coins, req.user.id);
+  db.prepare('INSERT INTO coin_log (user_id, amount, reason, ref, created_at) VALUES (?,?,?,?,?)').run(req.user.id, -coins, 'تحويل لرصيد المحفظة', egp + ' ج', now());
+  addWallet(req.user.id, egp, 'convert', 'تحويل ' + coins + ' كوينز', 'coins');
+  res.json({ ok: true, egp, coins, wallet: walletBalance(req.user.id), user: publicUser(db.prepare('SELECT * FROM users WHERE id=?').get(req.user.id)) });
+});
+
 // ----- custom requests: the customer writes what he wants, the shop/admin prices it -----
 const REQ_LABEL = { new: 'محتاج تسعير', quoted: 'مستني موافقة العميل', accepted: 'اتحول لأوردر', rejected: 'مرفوض', cancelled: 'ملغي' };
 function requestView(r, viewer) {
@@ -822,7 +878,12 @@ app.post('/api/courier/orders/:id/status', (req, res) => {
   if (!allowed.includes(next)) return res.status(400).json({ error: 'حالة غير معروفة' });
   const stamp = next === 'accepted' ? 'accepted_at' : next === 'picked' ? 'picked_at' : next === 'delivered' ? 'delivered_at' : null;
   db.prepare(`UPDATE orders SET status=?${stamp ? ', ' + stamp + '=?' : ''} WHERE id=?`).run(...(stamp ? [next, now(), o.id] : [next, o.id]));
-  if (next === 'delivered') addCoins(o.user_id, COIN.order, 'طلب توصيل', o.code);
+  if (next === 'delivered') {
+    addCoins(o.user_id, COIN.order, 'طلب توصيل', o.code);
+    const pct = Number(setting('cashback_pct')) || 0;
+    const cb = round2((Number(o.total) || 0) * pct / 100);
+    if (cb > 0) addWallet(o.user_id, cb, 'cashback', 'كاش باك ' + pct + '% على الطلب', o.code);
+  }
   notifyOrder(o.id);
   res.json({ ok: true, order: orderView(db.prepare('SELECT * FROM orders WHERE id=?').get(o.id)) });
 });
@@ -1021,7 +1082,12 @@ app.get('/api/admin/summary', (req, res) => {
   const customers = db.prepare("SELECT id, name, phone FROM users WHERE role='customer' ORDER BY id DESC LIMIT 50").all();
   const requests = db.prepare("SELECT * FROM requests WHERE status IN ('new','quoted') ORDER BY id DESC LIMIT 40").all().map(r => requestView(r, req.user));
   const owners = db.prepare("SELECT u.id, u.name, u.phone, u.shop_id, s.name shop_name FROM users u LEFT JOIN shops s ON s.id=u.shop_id WHERE u.role='owner' ORDER BY u.id DESC LIMIT 30").all();
-  res.json({ orders: orders.map(o => orderView(o, true, req.user)), couriers, stats, customers, requests, owners });
+  const wallet = {
+    total: round2(db.prepare('SELECT COALESCE(SUM(wallet),0) s FROM users').get().s),
+    cashback_today: round2(db.prepare("SELECT COALESCE(SUM(amount),0) s FROM wallet_log WHERE kind='cashback' AND created_at > ?").get(now() - 864e5).s),
+    codes_unused: db.prepare('SELECT COUNT(*) c FROM recharge_codes WHERE used_by IS NULL').get().c,
+  };
+  res.json({ orders: orders.map(o => orderView(o, true, req.user)), couriers, stats, customers, requests, owners, wallet });
 });
 
 app.post('/api/admin/orders', (req, res) => {
@@ -1275,7 +1341,7 @@ app.post('/api/admin/items/bulk', (req, res) => {
 
 app.get('/api/admin/settings', (req, res) => {
   if (!need(req, res, ['admin'])) return;
-  res.json({ delivery: feeForKm(0) ?? setting('delivery_fee'), service: setting('service_fee'), multi: setting('multi_shop_fee'), tiers: deliveryTiers(), maxKm: maxDeliveryKm() });
+  res.json({ delivery: feeForKm(0) ?? setting('delivery_fee'), service: setting('service_fee'), multi: setting('multi_shop_fee'), tiers: deliveryTiers(), maxKm: maxDeliveryKm(), cashback: Number(setting('cashback_pct')) || 0 });
 });
 app.post('/api/admin/settings', (req, res) => {
   if (!need(req, res, ['admin'])) return;
@@ -1286,13 +1352,72 @@ app.post('/api/admin/settings', (req, res) => {
   db.prepare("INSERT INTO settings (key,value) VALUES ('delivery_fee',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(String(d));
   db.prepare("INSERT INTO settings (key,value) VALUES ('service_fee',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(String(s));
   db.prepare("INSERT INTO settings (key,value) VALUES ('multi_shop_fee',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(String(m));
+  if (b.cashback !== undefined) {
+    const cb = Number(b.cashback);
+    if (!(cb >= 0) || cb > 20) return res.status(400).json({ error: 'الكاش باك من 0 لـ 20%' });
+    db.prepare("INSERT INTO settings (key,value) VALUES ('cashback_pct',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(String(cb));
+  }
   if (Array.isArray(b.tiers) && b.tiers.length) {
     const clean = b.tiers.map((t) => ({ max: Math.max(0, Number(t.max) || 0), fee: Math.max(0, Number(t.fee) || 0) }))
       .filter((t) => t.max > 0).sort((x, y) => x.max - y.max).slice(0, 8);
     if (!clean.length) return res.status(400).json({ error: 'شرائح المسافة غير صحيحة' });
     db.prepare("INSERT INTO settings (key,value) VALUES ('delivery_tiers',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(JSON.stringify(clean));
   }
-  res.json({ delivery: feeForKm(0) ?? d, service: s, multi: m, tiers: deliveryTiers(), maxKm: maxDeliveryKm() });
+  res.json({ delivery: feeForKm(0) ?? d, service: s, multi: m, tiers: deliveryTiers(), maxKm: maxDeliveryKm(), cashback: Number(setting('cashback_pct')) || 0 });
+});
+
+// ----- admin: cash top-ups and recharge codes (no card gateway anywhere) -----
+app.post('/api/admin/wallet/topup', (req, res) => {
+  if (!need(req, res, ['admin'])) return;
+  const b = req.body || {};
+  const amt = round2(b.amount);
+  if (!(amt > 0)) return res.status(400).json({ error: 'اكتب مبلغ صحيح' });
+  if (amt > 5000) return res.status(400).json({ error: 'المبلغ كبير — أقصى شحنة 5000 ج' });
+  const u = db.prepare('SELECT id, phone, name FROM users WHERE phone=?').get(String(b.phone || '').trim());
+  if (!u) return res.status(404).json({ error: 'مفيش حساب بالرقم ده' });
+  addWallet(u.id, amt, 'topup', String(b.reason || '').trim() || 'شحن كاش من الإدارة', 'admin:' + req.user.id);
+  res.json({ ok: true, user_id: u.id, balance: walletBalance(u.id) });
+});
+app.post('/api/admin/wallet/codes', (req, res) => {
+  if (!need(req, res, ['admin'])) return;
+  const b = req.body || {};
+  const amount = round2(b.amount);
+  const count = Math.max(1, Math.min(30, Number(b.count) || 1));
+  if (!(amount > 0)) return res.status(400).json({ error: 'اكتب قيمة الكود' });
+  const alpha = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const ins = db.prepare('INSERT INTO recharge_codes (code, amount, created_at) VALUES (?,?,?)');
+  const made = [];
+  for (let i = 0; i < count; i++) {
+    let full = null;
+    for (let tries = 0; tries < 25 && !full; tries++) {
+      let c = '';
+      for (let k = 0; k < 8; k++) c += alpha[crypto.randomInt(alpha.length)];
+      const cand = 'WSLY-' + c.slice(0, 4) + '-' + c.slice(4);
+      if (!db.prepare('SELECT code FROM recharge_codes WHERE code=?').get(cand)) full = cand;
+    }
+    if (full) { ins.run(full, amount, now()); made.push(full); }
+  }
+  res.json({ ok: true, codes: made, amount });
+});
+app.get('/api/admin/wallet/codes', (req, res) => {
+  if (!need(req, res, ['admin'])) return;
+  const rows = db.prepare(`SELECT c.code, c.amount, c.created_at, c.used_at, u.phone used_phone, u.name used_name
+    FROM recharge_codes c LEFT JOIN users u ON u.id=c.used_by ORDER BY c.created_at DESC LIMIT 60`).all()
+    .map((r) => ({ ...r, used_phone: r.used_phone ? masked(r.used_phone) : '' }));
+  res.json({ codes: rows });
+});
+app.get('/api/admin/wallet', (req, res) => {
+  if (!need(req, res, ['admin'])) return;
+  const phone = String(req.query.phone || '').trim();
+  if (!phone) {
+    const rows = db.prepare("SELECT u.id, u.name, u.phone, u.wallet FROM users u WHERE COALESCE(u.wallet,0) <> 0 ORDER BY u.wallet DESC LIMIT 40").all()
+      .map((u) => ({ ...u, phone: masked(u.phone) }));
+    return res.json({ users: rows, total: round2(db.prepare('SELECT COALESCE(SUM(wallet),0) s FROM users').get().s) });
+  }
+  const u = db.prepare('SELECT id, name, phone, wallet FROM users WHERE phone=?').get(phone);
+  if (!u) return res.status(404).json({ error: 'مفيش حساب بالرقم ده' });
+  const log = db.prepare('SELECT amount, kind, reason, ref, created_at FROM wallet_log WHERE user_id=? ORDER BY id DESC LIMIT 40').all(u.id);
+  res.json({ user: { ...u, phone: masked(u.phone) }, log });
 });
 
 app.get('/r/:code', (req, res) => {
