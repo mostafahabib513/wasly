@@ -1281,6 +1281,11 @@ app.post('/api/admin/role', (req, res) => {
     sid = Number(shopId) || 0;
     if (!sid || !db.prepare('SELECT id FROM shops WHERE id=?').get(sid)) return res.status(400).json({ error: 'اختار المحل اللي هيتحكم فيه' });
   }
+  if ((req.body || {}).mustSet) {
+    // حساب بيتسلم من غير باسورد: أول دخول بيطلب منه يحدد باسورده بنفسه
+    db.prepare('UPDATE users SET role=?, shop_id=?, must_set=1, password_hash=? WHERE id=?').run(String(role), sid, hash(crypto.randomBytes(18).toString('hex')), u.id);
+    return res.json({ ok: true, user_id: u.id, role, shop_id: sid, must_set: true });
+  }
   db.prepare('UPDATE users SET role=?, shop_id=? WHERE id=?').run(String(role), sid, u.id);
   res.json({ ok: true, user_id: u.id, role, shop_id: sid });
 });
