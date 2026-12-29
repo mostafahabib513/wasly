@@ -552,6 +552,15 @@ function viewShop(id) {
       <div class="m"><span>${shop.open ? 'مفتوح دلوقتي' : 'مقفول دلوقتي'}</span><span>${num(shop.rating)} ★</span><span>${num(shop.minutes)} دقيقة</span><span>التوصيل حسب المنطقة</span></div>
     </div>
   </div>
+  ${!items.length ? `<div class="card" style="border-color:var(--accent)">
+    <div class="row"><div style="width:42px;height:42px;border-radius:14px;background:var(--brand-soft);color:var(--brand);display:grid;place-items:center;flex:none">${icon('chat', 20)}</div>
+      <div style="min-width:0"><div style="font-weight:700">${esc(shop.name)} من غير منيو مصوّر</div>
+        <div class="tiny muted" style="margin-top:3px">اكتب طلبك أو سجّله بالصوت — السائق بيشوف إنه من ${esc(shop.name)} ويجيبلك اللي عايزه.</div></div></div>
+    <div class="row" style="gap:8px;margin-top:12px">
+      <button class="btn btn-primary btn-sm" style="flex:1" data-act="req-open" data-shop="${shop.id}">${icon('plus', 16)} اكتب طلبك</button>
+      <button class="btn btn-ghost btn-sm" style="flex:1" data-act="voice-shop" data-shop="${shop.id}">${icon('mic', 16)} اطلب بصوتك</button>
+    </div>
+  </div>` : ''}
   ${(items.length && items.some((i) => i.img)) ? `<button class="reqbtn" data-act="req-open" data-shop="${shop.id}">${icon('plus', 17)} مش لاقي طلبك في ${esc(shop.name)}؟ اكتبه وإحنا نجيبهولك</button>` : ''}
   <div class="shopbar">
     <div class="ssearch">${icon('search', 18)}<input id="sq" placeholder="دوّر في ${esc(shop.name)}…" value="${esc(S.shopQ || '')}"></div>
@@ -684,6 +693,34 @@ function cartLines() {
   const baseDelivery = areaObj ? Number(areaObj.delivery) : 0;
   return { shopId: ids[0], lines, subtotal, shops, multiFee, areaObj, baseDelivery, outOfRange: !areaObj };
 }
+let ARec = null, AChunks = [], ABlob = null, ATimer = null, ASec = 0, AURL = '';
+async function toggleAddrRec() {
+  if (ARec && ARec.state === 'recording') { ARec.stop(); return; }
+  if (!navigator.mediaDevices || !window.MediaRecorder) return toast('التسجيل مش مدعوم على الجهاز ده');
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    AChunks = []; ASec = 0;
+    ARec = new MediaRecorder(stream);
+    ARec.ondataavailable = (e) => { if (e.data && e.data.size) AChunks.push(e.data); };
+    ARec.onstop = () => {
+      clearInterval(ATimer);
+      try { stream.getTracks().forEach((t) => t.stop()); } catch (e) {}
+      ABlob = new Blob(AChunks, { type: (ARec && ARec.mimeType) || 'audio/webm' });
+      try { AURL = URL.createObjectURL(ABlob); } catch (e) { AURL = ''; }
+      const box = document.getElementById('addr-audio');
+      if (box) { box.src = AURL; box.style.display = 'block'; }
+      const lbl = document.getElementById('addr-lbl'); if (lbl) lbl.textContent = 'سجّل العنوان تاني';
+      const t = document.getElementById('addr-t'); if (t) t.textContent = 'التسجيل جاهز · ' + num(ASec) + ' ثانية';
+    };
+    ARec.start();
+    const lbl = document.getElementById('addr-lbl'); if (lbl) lbl.textContent = 'وقف التسجيل';
+    ATimer = setInterval(() => {
+      ASec++;
+      const t = document.getElementById('addr-t'); if (t) t.textContent = 'بيسجل… ' + num(ASec) + ' ثانية';
+      if (ASec >= 20 && ARec && ARec.state === 'recording') ARec.stop();
+    }, 1000);
+  } catch (e) { toast('محتاج إذن المايك عشان تسجل العنوان'); }
+}
 function reorderPrompt() {
   const last = S.data['last'];
   if (!last || S.reorderSkip) return '';
@@ -726,7 +763,12 @@ function viewCart() {
     <h4>التوصيل</h4>
     <div class="field"><label>المنطقة (سعر التوصيل ثابت حسب الوجهة)</label>
       <select class="input" id="c-area">${(S.areas || []).map((a) => `<option value="${esc(a.name)}" ${a.name === S.area ? 'selected' : ''}>${esc(a.name)} — ${money(a.price)} إجمالي</option>`).join('')}</select></div>
-    <div class="field"><label>العنوان بالتفصيل</label><input class="input" id="c-addr" value="${esc(S.me?.address || '')}" placeholder="الشارع، العمارة، الدور، علامة مميزة"></div>
+    <div class="field"><label>العنوان بالتفصيل (مطلوب)</label><input class="input" id="c-addr" value="${esc(S.addrDraft || '')}" placeholder="اكتب الشارع ورقم العمارة والدور بنفسك"></div>
+    <div class="row" style="gap:8px;align-items:center;margin:-6px 0 10px">
+      <button class="btn btn-ghost btn-sm" id="addr-rec" data-act="addr-rec">${icon('mic', 15)} <span id="addr-lbl">${ABlob ? 'سجّل العنوان تاني' : 'سجّل العنوان بالصوت'}</span></button>
+      <span class="tiny muted" id="addr-t">${ABlob ? 'التسجيل جاهز' : 'أو سجّل العنوان بصوتك — السائق يسمعه'}</span>
+    </div>
+    <audio id="addr-audio" controls style="width:100%;display:${ABlob ? 'block' : 'none'};margin:-4px 0 10px" src="${ABlob ? (AURL || '') : ''}"></audio>
     <div class="field"><label>ملاحظة على الطلب (اختياري)</label><input class="input" id="c-notes" maxlength="200" placeholder="مثال: الجرس بايظ، كلمني قبل ما توصل"></div>
     <div class="row" style="background:var(--surface-2);border-radius:14px;padding:12px">
       <div><div style="font-weight:600;font-size:13.5px">${esc(S.me?.phone || '')}</div><div class="tiny muted">هنكلمك على الرقم ده</div></div>
@@ -1627,6 +1669,7 @@ async function handleAct(act, d, e) {
     if (act === 'toggle-summary') { S.summaryOpen = !S.summaryOpen; render(); return; }
     if (act === 'cart-menu') return cartMenu();
     if (act === 'claim-daily') { claimDaily(); return; }
+    if (act === 'addr-rec') { await toggleAddrRec(); return; }
     if (act === 'place') {
       // الموقع اختياري: بنحاول نجيبه في الخلفية، ولو العميل رافض الطلب بيكمّل بالعنوان المكتوب
       tryGeo();
@@ -1634,10 +1677,15 @@ async function handleAct(act, d, e) {
       if (clx.outOfRange) return toast('اختار منطقة التوصيل الأول');
       const { shopId, lines } = cartLines();
       const address = $('#c-addr').value.trim();
-      if (address.length < 6) return toast('اكتب العنوان بالتفصيل');
+      if (address.length < 6 && !ABlob) return toast('اكتب عنوان التوصيل أو سجّله بصوتك');
       const items = lines.map((l) => ({ id: l.id, qty: l.qty, size: l.size, addons: l.addons, note: l.note || '', shopId: l.shopId }));
       const notes = ($('#c-notes')?.value || '').trim();
-      const r = await api('/api/orders', { method: 'POST', body: { shopId, items, address, notes, area: S.area, payment: S.pay || 'cash' } });
+      let addrAudio = '', addrMime = '';
+      if (ABlob) {
+        addrAudio = await new Promise((resolve) => { const fr = new FileReader(); fr.onload = () => resolve(String(fr.result || '')); fr.readAsDataURL(ABlob); });
+        addrMime = ABlob.type || 'audio/webm';
+      }
+      const r = await api('/api/orders', { method: 'POST', body: { shopId, items, address, notes, area: S.area, payment: S.pay || 'cash', addrAudio, addrMime } });
       try { if (window.Notification && Notification.permission === 'default') await Notification.requestPermission(); } catch (e) {}
       S.cart = {}; saveCart();
       S.me = (await api('/api/me')).user;
@@ -1805,7 +1853,8 @@ async function handleAct(act, d, e) {
       render(); toast('اتحول ' + num(n) + ' كوينز = ' + num(r.egp) + ' ج');
       return;
     }
-    if (act === 'voice-open') { openVoiceSheet(); return; }
+    if (act === 'voice-open') { S.voiceShop = null; openVoiceSheet(); return; }
+    if (act === 'voice-shop') { S.voiceShop = Number(d.shop) || null; openVoiceSheet(); return; }
     if (act === 'voice-rec') { toggleVoiceRec(); return; }
     if (act === 'voice-send') { await sendVoiceOrder(); return; }
     if (act === 'voice-close') { closeVoiceSheet(); return; }
@@ -1843,6 +1892,7 @@ function openVoiceSheet() {
   w.innerHTML = `<div class="sheet" style="max-height:86vh;overflow:auto">
     <div class="row" style="margin-bottom:10px"><h4 style="margin:0">${icon('mic', 17)} اطلب بصوتك</h4>
       <button class="icon-btn" data-act="voice-close">${icon('close', 16)}</button></div>
+    ${S.voiceShop ? `<div class="tiny" style="margin-bottom:10px;color:var(--accent)">${icon('bag', 13)} طلبك هيتحسب على ${esc(shopName(S.voiceShop))}</div>` : ''}
     <div class="small muted" style="margin-bottom:12px">اضغط وسجّل طلبك بالكلام (لحد ٦٠ ثانية). السائق بيسمع التسجيل ويبعتلك السعر النهائي، وتوافق عليه قبل ما يشتري.</div>
     <button class="btn btn-primary" id="vrec" data-act="voice-rec">${icon('mic', 17)} <span id="vrec-lbl">ابدأ التسجيل</span></button>
     <div class="tiny muted" id="vtime" style="text-align:center;margin-top:8px">٠ / ٦٠ ثانية</div>
@@ -1851,7 +1901,7 @@ function openVoiceSheet() {
       <textarea class="input" id="vsum" rows="2" maxlength="300" placeholder="مثال: ٢ كشري وكبدة من عند عم أحمد"></textarea></div>
     <div class="field"><label>المنطقة</label>
       <select class="input" id="varea">${(S.areas || []).map((a) => `<option value="${esc(a.name)}" ${a.name === S.area ? 'selected' : ''}>${esc(a.name)} — ${money(a.price)} إجمالي</option>`).join('')}</select></div>
-    <div class="field"><label>العنوان بالتفصيل</label><input class="input" id="vaddr" value="${esc(S.me?.address || '')}" placeholder="الشارع، العمارة، الدور"></div>
+    <div class="field"><label>العنوان بالتفصيل (مطلوب)</label><input class="input" id="vaddr" value="" placeholder="اكتب الشارع ورقم العمارة والدور بنفسك"></div>
     <div class="field"><label>طريقة الدفع</label>
       <div class="seg payseg" style="margin:0">
         <button class="${(S.pay || 'cash') === 'cash' ? 'on' : ''}" data-act="pay" data-v="cash">${icon('bag', 16)} كاش</button>
@@ -1908,7 +1958,7 @@ async function sendVoiceOrder() {
   if (btn) { btn.disabled = true; btn.textContent = 'بيبعت…'; }
   try {
     const dataUrl = await new Promise((resolve) => { const fr = new FileReader(); fr.onload = () => resolve(fr.result); fr.readAsDataURL(VBLOB); });
-    const r = await api('/api/orders/voice', { method: 'POST', body: { audio: dataUrl, mime: VBLOB.type, secs: VSEC, summary, address, area, payment: S.pay || 'cash' } });
+    const r = await api('/api/orders/voice', { method: 'POST', body: { audio: dataUrl, mime: VBLOB.type, secs: VSEC, summary, address, area, payment: S.pay || 'cash', shopId: S.voiceShop || null } });
     closeVoiceSheet();
     go('#/order/' + r.order.id);
     toast('طلبك بالصوت وصل للسائقين');
@@ -2128,6 +2178,8 @@ function afterRender(r) {
   });
   const ar = $('#c-area');
   if (ar) ar.onchange = () => { S.area = ar.value; localStorage.setItem('wasly_area', S.area); render(); };
+  const ca = $('#c-addr');
+  if (ca) ca.oninput = () => { S.addrDraft = ca.value; };
   const q = $('#q');
   if (q) q.oninput = async () => {
     const v = q.value.trim();
