@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS plays (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id 
 try { db.exec('ALTER TABLE order_items ADD COLUMN img TEXT'); } catch (e) {}
 try { db.exec('ALTER TABLE users ADD COLUMN shop_id INTEGER'); } catch (e) {}
 try { db.exec('ALTER TABLE users ADD COLUMN photo TEXT'); } catch (e) {}
+try { db.exec('ALTER TABLE users ADD COLUMN must_set INTEGER DEFAULT 0'); } catch (e) {}
 try { db.exec('ALTER TABLE order_items ADD COLUMN note TEXT'); } catch (e) {}
 try { db.exec('ALTER TABLE order_items ADD COLUMN shop_id INTEGER'); } catch (e) {}
 try { db.exec('ALTER TABLE orders ADD COLUMN multi_fee REAL DEFAULT 0'); } catch (e) {}
@@ -237,6 +238,7 @@ app.post('/api/auth/login', (req, res) => {
   const h = loginHits.get(k) || { n: 0, until: 0 };
   if (h.until > now()) return res.status(429).json({ error: 'حاول تاني بعد شوية' });
   const u = db.prepare('SELECT * FROM users WHERE phone=?').get(k);
+  if (u && u.must_set) return res.status(409).json({ error: 'حدد باسوردك الأول', must_set: true, phone: u.phone });
   if (!u || u.password_hash !== hash(password)) {
     h.n++; if (h.n >= 8) { h.until = now() + 15 * 60 * 1000; h.n = 0; }
     loginHits.set(k, h);
@@ -252,6 +254,31 @@ app.post('/api/auth/login', (req, res) => {
 app.post('/api/auth/logout', (req, res) => {
   if (req.token) db.prepare('DELETE FROM sessions WHERE token=?').run(req.token);
   res.setHeader('Set-Cookie', 'w_token=; Path=/; Max-Age=0');
+  res.json({ ok: true });
+});
+
+// set a password for an account that was created without one (first login)
+app.post('/api/auth/setpass', (req, res) => {
+  const { phone, password } = req.body || {};
+  const u = db.prepare('SELECT * FROM users WHERE phone=?').get(String(phone || '').trim());
+  if (!u || !u.must_set) return res.status(400).json({ error: 'الحساب ده مش محتاج تحديد باسورد' });
+  if (now() - Number(u.created_at || 0) > 7 * 24 * 60 * 60 * 1000) return res.status(400).json({ error: 'انتهت مدة تحديد الباسورد — اطلب من الإدارة مساعدة' });
+  if (!password || String(password).length < 6) return res.status(400).json({ error: 'الباسورد 6 حروف على الأقل' });
+  db.prepare('UPDATE users SET password_hash=?, must_set=0 WHERE id=?').run(hash(String(password)), u.id);
+  const token = crypto.randomBytes(24).toString('hex');
+  db.prepare('INSERT INTO sessions (token, user_id, created_at) VALUES (?,?,?)').run(token, u.id, now());
+  res.setHeader('Set-Cookie', `w_token=${token}; Path=/; Max-Age=31536000; SameSite=Lax`);
+  res.json({ user: publicUser(db.prepare('SELECT * FROM users WHERE id=?').get(u.id)) });
+});
+
+// change your own password any time
+app.post('/api/me/password', (req, res) => {
+  if (!need(req, res)) return;
+  const { old, next } = req.body || {};
+  if (!next || String(next).length < 6) return res.status(400).json({ error: 'الباسورد الجديد 6 حروف على الأقل' });
+  const u = db.prepare('SELECT * FROM users WHERE id=?').get(req.user.id);
+  if (u.password_hash !== hash(String(old || ''))) return res.status(400).json({ error: 'الباسورد الحالي غلط' });
+  db.prepare('UPDATE users SET password_hash=? WHERE id=?').run(hash(String(next)), u.id);
   res.json({ ok: true });
 });
 
@@ -471,6 +498,7 @@ function orderView(o, withItems = true, viewer = null) {
 app.post('/api/orders', (req, res) => {
   if (!need(req, res)) return;
   const { shopId, items, address, notes, useCoins } = req.body || {};
+  const payMethod = ['cash', 'electronic'].includes(String((req.body || {}).payment)) ? String(req.body.payment) : 'cash';
   const firstShopId = Number(shopId) || null;
   const firstShop = firstShopId ? db.prepare('SELECT * FROM shops WHERE id=?').get(firstShopId) : null;
   if (!Array.isArray(items) || !items.length) return res.status(400).json({ error: 'السلة فاضية' });
@@ -502,7 +530,7 @@ app.post('/api/orders', (req, res) => {
   const total = subtotal + delivery + service;
   const r = db.prepare(`INSERT INTO orders (code,user_id,shop_id,status,subtotal,delivery_fee,service_fee,discount,total,address,notes,payment,created_by,approval,created_at,public_token,multi_fee,shops_count,area)
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-    .run(code('W'), req.user.id, rows[0].shopId, 'new', subtotal, delivery, service, discount, total, String(address).trim(), String(notes || ''), 'cash', 'customer', 'none', now(), ptoken(), multiFee, shopsCount, area.name);
+    .run(code('W'), req.user.id, rows[0].shopId, 'new', subtotal, delivery, service, discount, total, String(address).trim(), String(notes || ''), payMethod, 'customer', 'none', now(), ptoken(), multiFee, shopsCount, area.name);
   const oid = Number(r.lastInsertRowid);
   stampDailyNo(oid);
   for (const { item, qty, unit, label, note, shopId: sid } of rows) db.prepare('INSERT INTO order_items (order_id,item_id,name,price,qty,img,note,shop_id) VALUES (?,?,?,?,?,?,?,?)').run(oid, item.id, label, unit, qty, item.img || '', note || '', sid);
@@ -1284,11 +1312,13 @@ app.get('/owner', (req, res) => res.redirect('/#/owner'));
 const ICONS = require('./icons-data');
 const iconCache = new Map();
 app.get('/icon/:name', (req, res) => {
-  const name = String(req.params.name).replace(/\.png$/i, '');
+  const raw = String(req.params.name);
+  const isJpg = /\.jpe?g$/i.test(raw);
+  const name = raw.replace(/\.(png|jpe?g)$/i, '');
   const b64 = ICONS[name];
   if (!b64) return res.status(404).type('text/plain').send('not found');
   if (!iconCache.has(name)) iconCache.set(name, Buffer.from(b64, 'base64'));
-  res.setHeader('Content-Type', 'image/png');
+  res.setHeader('Content-Type', isJpg ? 'image/jpeg' : 'image/png');
   res.setHeader('Cache-Control', 'public, max-age=604800, immutable');
   res.send(iconCache.get(name));
 });
