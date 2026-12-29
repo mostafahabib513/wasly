@@ -708,7 +708,7 @@ function viewCart() {
       ${icon('phone', 18)}
     </div>
     <div class="field" style="margin-top:14px;margin-bottom:0"><label>طريقة الدفع</label>
-      <div class="seg" style="margin:0">
+      <div class="seg payseg" style="margin:0">
         <button class="${(S.pay || 'cash') === 'cash' ? 'on' : ''}" data-act="pay" data-v="cash">${icon('bag', 16)} كاش</button>
         <button class="${(S.pay || 'cash') === 'electronic' ? 'on' : ''}" data-act="pay" data-v="electronic">${icon('card', 16)} دفع إلكتروني</button>
       </div>
@@ -853,7 +853,7 @@ function viewOrder(id) {
   const wa = o.courier?.phone ? 'https://wa.me/2' + String(o.courier.phone).replace(/^0/, '') : '';
   return `
   <div class="topbar"><button class="icon-btn" data-go="#/orders">${icon('back', 18)}</button>
-    <div class="who"><div class="addr" style="font-size:17px">${esc(o.shop_name)}</div><div class="hello">${esc(o.code)} · ${money(o.total)}</div></div>
+    <div class="who"><div class="addr" style="font-size:17px">${esc(o.shop_name)}</div><div class="hello">${o.no ? 'طلب رقم ' + num(o.no) + ' · ' : ''}${esc(o.code)} · ${money(o.total)}</div></div>
     <button class="icon-btn" data-act="reload">${icon('clock', 18)}</button></div>
   <div class="ohero">
     <div class="ico">${icon(done ? 'check' : 'tuktuk', 25)}</div>
@@ -904,7 +904,7 @@ function viewOrder(id) {
     ${o.multi_fee ? `<div class="row small" style="margin-top:6px"><span class="muted">زيادة أكتر من محل (${num(o.shops_count || 2)} محلات)</span><span>${money(o.multi_fee)}</span></div>` : ''}
     <div class="line"></div>
     <div class="row"><b>الإجمالي</b><b style="font-size:17px">${money(o.total)}</b></div>
-    <div class="row small" style="margin-top:8px"><span class="muted">الدفع</span><span>كاش</span></div>
+    <div class="row small" style="margin-top:8px"><span class="muted">الدفع</span><span>${o.payment === 'electronic' ? 'دفع إلكتروني عند الوصول' : 'كاش'}</span></div>
     <div class="line"></div>
     <div class="small muted">${esc(o.address)}</div>
     ${o.notes ? `<div class="reqquote" style="margin-top:10px"><div><div class="tiny muted">ملاحظة الطلب</div><div class="small">${esc(o.notes)}</div></div></div>` : ''}
