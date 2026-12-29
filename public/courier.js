@@ -109,7 +109,15 @@ function render(){
       <div class="tiny muted" style="margin-top:3px">${esc(t.address)}</div></div></div><div class="tag">${LABEL[t.status]||t.status}</div></div>
     ${t.items.length?`<div class="ordthumbs">${t.items.slice(0,5).map(i=>`<img src="${i.img||''}" alt="${esc(i.name)}">`).join('')}${t.items.length>5?`<span class="more">+${num(t.items.length-5)}</span>`:''}</div>`:''}
     <div class="small" style="margin:8px 0">${t.items.map(i=>esc(i.name)+' ('+num(i.qty)+')').join(' · ')}</div>
-    <div class="row"><span class="pill">${money(t.total)} · ${t.payment==='electronic'?'دفع إلكتروني':'كاش'}</span>
+    ${t.quote_status==='pending'?`<div class="tiny" style="margin:6px 0;color:var(--accent)">الفاتورة اتبعتت — مستني موافقة العميل (${money(t.quote_total)})</div>`
+      :t.quote_status==='approved'?`<div class="tiny" style="margin:6px 0;color:var(--ok)">العميل وافق على ${money(t.quote_total)} ✓</div>`
+      :t.quote_status==='rejected'?`<div class="tiny" style="margin:6px 0;color:var(--danger)">العميل رفض الفاتورة — متشتريش</div>`
+      :(!(t.total>0)?`<div style="margin:8px 0">
+        <div class="small" style="font-weight:600;margin-bottom:6px">اكتب فاتورة للعميل</div>
+        <textarea class="input" id="q-${t.id}" rows="3" placeholder="كل سطر: الصنف - السعر - الكمية&#10;كشري - 30 - 2"></textarea>
+        <div class="row" style="gap:8px;margin-top:8px"><input class="input" id="qd-${t.id}" placeholder="التوصيل (ج)" style="flex:1"><button class="btn btn-primary btn-sm" data-quote="${t.id}">ابعت للعميل يوافق</button></div>
+      </div>`:'')}
+    <div class="row"><span class="pill">${t.total>0?money(t.total):'السعر عند الطلب'} · ${t.payment==='electronic'?'دفع إلكتروني':'كاش'}</span>
       <button class="btn btn-primary btn-sm" data-next="${t.id}" data-st="${t.status==='accepted'?'picked':t.status==='picked'?'on_way':'delivered'}">${
         t.status==='accepted'?'استلمت من المحل':t.status==='picked'?'في الطريق للعميل':'تم التسليم'}</button></div>
   </div>`).join(''):'<div class="empty"><div class="big">مفيش طلبات مسندة ليك</div><div class="small">لما الأدمن يعينك هيظهر هنا</div></div>'}`;
@@ -118,6 +126,22 @@ function render(){
   $('#app').onclick=async(e)=>{
     const c=e.target.closest('[data-claim]');
     if(c){try{const d=await api('/api/courier/orders/'+c.dataset.claim+'/claim',{method:'POST',body:{}});toast('خدت الطلب #'+num(d.order?.no||'')+' — موقعك بدأ يظهر للعميل');ping();await load();await loadPool();render();}catch(err){toast(err.message);await loadPool();render();}return;}
+    const q=e.target.closest('[data-quote]');
+    if(q){
+      const id=q.dataset.quote;
+      const raw=(document.getElementById('q-'+id)||{}).value||'';
+      const lines=raw.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{
+        const parts=l.split(/[-–,،|]+/).map(x=>x.trim());
+        const price=Number((parts[1]||'').replace(/[^0-9.]/g,''))||0;
+        const qty=Number((parts[2]||'1').replace(/[^0-9]/g,''))||1;
+        return {name:parts[0]||'طلب',price:price,qty:qty};
+      }).filter(l=>l.price>0);
+      const delivery=Number(((document.getElementById('qd-'+id)||{}).value||'').replace(/[^0-9.]/g,''))||0;
+      if(!lines.length){toast('اكتب بند واحد على الأقل بالسعر');return;}
+      try{const d=await api('/api/courier/orders/'+id+'/quote',{method:'POST',body:{lines:lines,delivery:delivery}});
+        toast('الفاتورة اتبعتت للعميل · '+money(d.order.quote_total));await load();render();}catch(err){toast(err.message);}
+      return;
+    }
     const b=e.target.closest('[data-next]');if(!b)return;
     try{await api('/api/courier/orders/'+b.dataset.next+'/status',{method:'POST',body:{status:b.dataset.st}});ping();await load();render();toast('تم');}catch(err){toast(err.message);}};
 }
