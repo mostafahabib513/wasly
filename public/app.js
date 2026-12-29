@@ -563,7 +563,7 @@ function viewShop(id) {
       <span class="tag" style="margin-inline-start:auto">${num(items.length)} صنف</span>
     </div>
   </div>` : ''}
-  ${(!items.length || !items.some((i) => i.img)) ? `<div class="card" style="border-color:var(--accent)">
+  ${!items.length ? `<div class="card" style="border-color:var(--accent)">
     <h4>${icon('chat', 17)} ${esc(shop.name)} من غير منيو مصوّر</h4>
     <div class="small muted" style="margin:4px 0 12px">اكتب طلبك أو سجّله بالصوت — السائق بيشوف إنه من ${esc(shop.name)} ويجيبلك اللي عايزه.</div>
     <textarea class="input" id="free-txt" rows="4" maxlength="400" placeholder="مثال: ٢ كيلو طماطم + كيلو بطاطس + نص كيلو بصل، وكيس أرز ٥ كيلو"></textarea>
