@@ -136,6 +136,7 @@ function render() {
   else if (r === '#/toktok') html = viewToktok();
   else if (r.startsWith('#/toktok/')) html = viewTrip(r.split('/')[2]);
   else if (r === '#/coins') html = viewCoins();
+  else if (r === '#/wallet') html = viewWallet();
   else if (r === '#/leaderboard') html = viewLeaderboard();
   else if (r === '#/games') html = viewGames();
   else if (r === '#/account') html = viewAccount();
@@ -144,7 +145,7 @@ function render() {
   const appEl = $('#app');
   appEl.innerHTML = html + (S.me ? roleNav(r) : '') + (S.me && !hideBar && S.me.role === 'customer' ? cartBar() : '');
   appEl.classList.toggle('has-cart', !!(S.me && !hideBar && cartCount()));
-  appEl.classList.toggle('vfull', r === '#/coins' || r === '#/leaderboard');
+  appEl.classList.toggle('vfull', r === '#/coins' || r === '#/wallet' || r === '#/leaderboard');
   afterRender(r);
 }
 
@@ -997,6 +998,7 @@ function viewCoins() {
     <div class="row"><div><div class="small muted">رصيدك</div><div style="font-size:34px;font-weight:700;margin-top:2px">${num(d.balance)}</div></div>
       <div style="width:54px;height:54px;border-radius:18px;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center">${icon('coins', 26)}</div></div>
     <div class="small muted" style="margin-top:8px">الكوينز مكافآت بتجمعها من الطلبات والمشاوير والألعاب — رصيدك بيكبر ومكانك في المتصدرين بيطلع.</div>
+    <div class="row" style="margin-top:12px;gap:8px"><button class="btn btn-primary btn-sm" style="flex:1" data-go="#/wallet">${icon('wallet', 16)} حوّل كوينزك لرصيد</button></div>
   </div>
   <div class="card"><h4>بتكسب كام؟</h4>
     <div class="row small" style="padding:7px 0"><span>${icon('bag', 16)} طلب توصيل</span><b><span dir="ltr">+${num(d.rates.order)}</span></b></div>
@@ -1013,6 +1015,41 @@ function viewCoins() {
     ${d.log.length ? d.log.map((l) => `<div class="row small" style="padding:7px 0;border-bottom:1px solid var(--line)">
       <div><div>${esc(l.reason)}</div><div class="tiny muted">${timeAgo(l.created_at)}${l.ref ? ' · ' + esc(l.ref) : ''}</div></div>
       <b style="color:var(--ok)">+ ${num(l.amount)}</b></div>`).join('') : `<div class="fill-empty"><div class="ic">${icon('coins', 26)}</div><b>لسه مفيش كوينز</b><div class="small">أول طلب يوصلك = +50 كوينز</div><button class="pill" data-go="#/home" style="margin-top:4px">${icon('bag', 15)} اطلب دلوقتي</button></div>`}
+  </div></div>`;
+}
+function viewWallet() {
+  const d = S.data['wallet'];
+  if (!d) return `<div class="vpage"><div style="padding:16px 18px">${'<div class="skeleton"></div>'.repeat(3)}</div></div>`;
+  const rate = num(d.coins_per_egp);
+  const canAll = (d.coins || 0) >= d.min_convert;
+  const WK = { topup: 'شحن', convert: 'تحويل', cashback: 'كاش باك', spend: 'دفع', refund: 'استرجاع', withdraw: 'سحب' };
+  return `<div class="vpage"><div class="topbar"><button class="icon-btn" data-go="#/account">${icon('back', 18)}</button>
+      <div class="who"><div class="addr" style="font-size:19px">محفظتي</div><div class="hello">رصيدك جوه وصلي — كاش بس</div></div></div>
+  <div class="card" style="background:linear-gradient(140deg,var(--accent-soft),var(--surface))">
+    <div class="row"><div><div class="small muted">الرصيد المتاح</div><div style="font-size:34px;font-weight:700;margin-top:2px;white-space:nowrap">${num(d.balance)} ج</div></div>
+      <div style="width:54px;height:54px;border-radius:18px;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;flex:none">${icon('wallet', 26)}</div></div>
+    <div class="row" style="margin-top:12px"><span class="tiny muted">دخل ${num(d.total_in)} ج · خارج ${num(Math.abs(d.total_out))} ج</span>
+      <span class="tiny" style="color:var(--ok)">كاش باك ${num(d.cashback_pct)}% على كل طلب مسلّم</span></div>
+  </div>
+  <div class="card"><h4>${icon('plus', 16)} كود شحن</h4>
+    <div class="tiny muted" style="margin-bottom:8px">الكود بيجي من الإدارة بعد ما تدفع كاش — اكتبه هنا ويتحول رصيد على طول.</div>
+    <div class="field"><input class="input" id="wl-code" placeholder="WSLY-XXXX-XXXX" style="text-transform:uppercase;letter-spacing:1px" autocomplete="off"></div>
+    <button class="btn btn-primary btn-sm" style="width:100%" data-act="redeem">${icon('wallet', 16)} اشحن الرصيد</button>
+  </div>
+  <div class="card"><h4>${icon('coins', 16)} حوّل كوينزك لرصيد</h4>
+    <div class="row" style="margin-top:2px"><span class="small">عندك <b>${num(d.coins)}</b> كوينز</span><span class="tiny muted">كل ${rate} كوينز = 1 ج · أقل تحويل ${num(d.min_convert)}</span></div>
+    <div class="row" style="margin-top:10px;gap:8px">
+      <button class="btn btn-ghost btn-sm" style="flex:1" data-act="convert" data-c="${d.min_convert}">حوّل ${num(d.min_convert)}</button>
+      <button class="btn btn-ghost btn-sm" style="flex:1" data-act="convert" data-c="100">حوّل 100</button>
+      <button class="btn btn-primary btn-sm" style="flex:1" data-act="convert" data-c="all" ${canAll ? '' : 'disabled'}>الكل</button>
+    </div>
+    ${canAll ? '' : `<div class="tiny muted" style="margin-top:8px">لسه محتاج ${num(Math.max(0, d.min_convert - (d.coins || 0)))} كوينز عشان تحوّل.</div>`}
+  </div>
+  <div class="card grow"><h4>سجل الحركات</h4>
+    ${d.log.length ? d.log.map((l) => `<div class="row small" style="padding:8px 0;border-bottom:1px solid var(--line)">
+      <div><div>${esc(l.reason || l.kind_label || WK[l.kind] || l.kind)}</div><div class="tiny muted">${timeAgo(l.created_at)}${l.ref ? ' · ' + esc(l.ref) : ''}</div></div>
+      <b style="color:${l.amount >= 0 ? 'var(--ok)' : 'var(--muted)'}">${l.amount >= 0 ? '+' : '−'} ${num(Math.abs(l.amount))} ج</b></div>`).join('')
+      : `<div class="fill-empty"><div class="ic">${icon('wallet', 26)}</div><b>المحفظة فاضية</b><div class="small">اشحن بكود، أو حوّل كوينزك، أو استلم كاش باك أول طلب.</div></div>`}
   </div></div>`;
 }
 function viewLeaderboard() {
@@ -1344,6 +1381,11 @@ function viewAccount() {
     <div class="field"><label>تأكيد الباسورد الجديد</label><input class="input" id="cp-new2" type="password" placeholder="نفس الباسورد"></div>
     <button class="btn btn-primary btn-sm" style="width:100%" data-act="chpass">غيّر الباسورد</button>
   </div>
+  <div class="card" data-go="#/wallet" style="background:linear-gradient(140deg,var(--accent-soft),var(--surface))">
+    <div class="row"><div><div class="small muted">محفظتي</div><div style="font-size:26px;font-weight:700;margin-top:2px;white-space:nowrap">${num(S.me.wallet || 0)} ج</div></div>
+      <div style="width:48px;height:48px;border-radius:16px;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;flex:none">${icon('wallet', 24)}</div></div>
+    <div class="tiny muted" style="margin-top:8px">كاش باك على الطلبات · كود شحن · تحويل كوينز — اضغط للسجل</div>
+  </div>
   <div class="card">
     <div class="row" style="padding:9px 0" data-go="#/coins"><span>${icon('coins', 17)} كوينزي</span><b>${num(S.me.coins)}</b></div>
     <div class="row" style="padding:9px 0" data-go="#/orders"><span>${icon('orders', 17)} طلباتي</span>${icon('chev', 16)}</div>
@@ -1565,6 +1607,24 @@ async function handleAct(act, d, e) {
       return;
     }
     if (act === 'set-theme') { setTheme(d.t); return; }
+    if (act === 'redeem') {
+      const el = $('#wl-code');
+      const code = (el ? el.value : '').trim().toUpperCase();
+      if (!code) return toast('اكتب كود الشحن');
+      const r = await api('/api/wallet/redeem', { method: 'POST', body: { code } });
+      S.data['wallet'] = await api('/api/wallet'); S.me = (await api('/api/me')).user;
+      render(); toast('اتشحن ' + num(r.amount) + ' ج — رصيدك ' + num(r.balance) + ' ج');
+      return;
+    }
+    if (act === 'convert') {
+      const have = S.data['wallet'] ? S.data['wallet'].coins : S.me.coins;
+      const n = d.c === 'all' ? Math.floor((have || 0) / 10) * 10 : Number(d.c);
+      if (!(n > 0)) return toast('كوينزك مش كفاية');
+      const r = await api('/api/wallet/convert', { method: 'POST', body: { coins: n } });
+      S.data['wallet'] = await api('/api/wallet'); S.data['coins'] = null; S.me = (await api('/api/me')).user;
+      render(); toast('اتحول ' + num(n) + ' كوينز = ' + num(r.egp) + ' ج');
+      return;
+    }
     if (act === 'voice-open') { openVoiceSheet(); return; }
     if (act === 'voice-rec') { toggleVoiceRec(); return; }
     if (act === 'voice-send') { await sendVoiceOrder(); return; }
@@ -1777,6 +1837,7 @@ async function ensureData(r) {
     return;
   }
   if (r === '#/coins') { if (!S.data['coins']) { S.data['coins'] = await api('/api/coins'); render(); } return; }
+  if (r === '#/wallet') { if (!S.data['wallet']) { S.data['wallet'] = await api('/api/wallet'); render(); } return; }
   if (r === '#/leaderboard') { if (!S.data['board']) { S.data['board'] = await api('/api/leaderboard'); render(); } return; }
   if (r === '#/games') { if (!S.data['games']) { S.data['games'] = { today: await api('/api/games/today'), board: await api('/api/leaderboard') }; render(); } return; }
   if (r === '#/home') {
