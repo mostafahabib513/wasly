@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS coin_log (id INTEGER PRIMARY KEY AUTOINCREMENT, user_
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS invites (token TEXT PRIMARY KEY, user_id INTEGER, expires_at INTEGER, used INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS plays (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, game TEXT, coins INTEGER, day TEXT, created_at INTEGER);
+CREATE TABLE IF NOT EXISTS order_chat (id INTEGER PRIMARY KEY AUTOINCREMENT, order_id INTEGER NOT NULL, user_id INTEGER, role TEXT, text TEXT, created_at INTEGER);
 `);
 
 try { db.exec('ALTER TABLE order_items ADD COLUMN img TEXT'); } catch (e) {}
@@ -926,6 +927,32 @@ app.post('/api/orders/:id/quote/approve', (req, res) => {
   notifyOrder(o.id);
   if (o.courier_id) sseTo(o.courier_id, 'order:quote', { id: o.id, approved: ok });
   res.json({ ok: true, approved: ok, order: orderView(db.prepare('SELECT * FROM orders WHERE id=?').get(o.id), true, req.user) });
+});
+
+// ----- شات الطلب بين العميل والسائق -----
+function chatAccess(o, u) {
+  if (!o || !u) return false;
+  return u.role === 'admin' || u.id === o.user_id || u.id === o.courier_id;
+}
+app.get('/api/orders/:id/chat', (req, res) => {
+  if (!need(req, res)) return;
+  const o = db.prepare('SELECT * FROM orders WHERE id=?').get(Number(req.params.id));
+  if (!chatAccess(o, req.user)) return res.status(403).json({ error: 'الشات ده مش بتاعك' });
+  const rows = db.prepare('SELECT c.*, u.name AS user_name FROM order_chat c LEFT JOIN users u ON u.id=c.user_id WHERE c.order_id=? ORDER BY c.id LIMIT 200').all(o.id);
+  res.json({ messages: rows, closed: ['delivered', 'cancelled'].includes(o.status) });
+});
+app.post('/api/orders/:id/chat', (req, res) => {
+  if (!need(req, res)) return;
+  const o = db.prepare('SELECT * FROM orders WHERE id=?').get(Number(req.params.id));
+  if (!chatAccess(o, req.user)) return res.status(403).json({ error: 'الشات ده مش بتاعك' });
+  if (['delivered', 'cancelled'].includes(o.status)) return res.status(400).json({ error: 'الطلب اتقفل — الشات مقفول' });
+  const text = String((req.body || {}).text || '').trim().slice(0, 500);
+  if (!text) return res.status(400).json({ error: 'اكتب رسالة' });
+  const role = req.user.id === o.courier_id ? 'courier' : (req.user.id === o.user_id ? 'customer' : 'admin');
+  const r = db.prepare('INSERT INTO order_chat (order_id,user_id,role,text,created_at) VALUES (?,?,?,?,?)').run(o.id, req.user.id, role, text, now());
+  const msg = db.prepare('SELECT c.*, u.name AS user_name FROM order_chat c LEFT JOIN users u ON u.id=c.user_id WHERE c.id=?').get(Number(r.lastInsertRowid));
+  [o.user_id, o.courier_id].filter(Boolean).forEach((uid) => sseTo(uid, 'order:chat', { order_id: o.id, msg }));
+  res.json({ message: msg });
 });
 
 // ----- admin -----
