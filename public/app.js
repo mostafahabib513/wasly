@@ -1362,10 +1362,106 @@ function ownerReqCard(r) {
       <button class="btn btn-ghost btn-sm" data-act="o-reject" data-id="${r.id}">رفض</button>
     </div></div>`;
 }
+function readMenuRows() {
+  const rows = [];
+  document.querySelectorAll('[data-mrow]').forEach((el) => {
+    const i = el.dataset.mrow;
+    const name = (document.getElementById('mn-' + i) || {}).value || '';
+    const price = (document.getElementById('mp-' + i) || {}).value || '';
+    rows.push({ name: name.trim(), price: String(price).replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).trim() });
+  });
+  return rows.filter((r) => r.name || r.price);
+}
+function viewOwnerMenu() {
+  const d = S.data['menu'];
+  if (!d) return `<div class="card">${'<div class="skeleton"></div>'.repeat(2)}</div>`;
+  const dr = d.draft;
+  const rows = (dr && dr.items && dr.items.length) ? dr.items : (S.menuRows || [{ name: '', price: '' }]);
+  const live = d.items || [];
+  return `<div class="card" style="border-color:var(--accent)">
+    <h4 style="margin:0 0 4px">${icon('camera', 16)} صوّر المنيو</h4>
+    <div class="tiny muted">صوّر ورقة المنيو من المحل — الصورة بتتحفظ معاك وإنت بتكتب الأصناف جنبها في جدول سريع، وبعد المراجعة بتنشرها.</div>
+    <input type="file" id="menu-file" accept="image/*" capture="environment" hidden>
+    <button class="btn btn-primary btn-sm" style="width:100%;margin-top:10px" data-act="menu-photo">${icon('camera', 16)} ${dr && dr.img ? 'غيّر صورة المنيو' : 'صوّر أو ارفع صورة المنيو'}</button>
+    ${dr && dr.img ? `<img src="${dr.img}" style="width:100%;border-radius:14px;margin-top:10px;max-height:230px;object-fit:contain;background:var(--surface-3)">` : ''}
+  </div>
+  <div class="card">
+    <div class="row" style="margin-bottom:8px"><h4 style="margin:0">أصناف المنيو</h4>
+      <button class="pill" data-act="menu-add-row">${icon('plus', 14)} ضيف سطر</button></div>
+    <div class="tiny muted" style="margin-bottom:8px">اكتب الاسم والسعر. سيب السعر فاضي لو «السعر عند الطلب».</div>
+    <div id="menu-rows">${rows.map((it, i) => `<div class="fees" data-mrow="${i}" style="margin-bottom:8px;grid-template-columns:1fr 90px">
+      <input class="input" id="mn-${i}" value="${esc(it.name || '')}" placeholder="اسم الصنف">
+      <input class="input" id="mp-${i}" value="${it.price ? num(it.price) : ''}" inputmode="decimal" placeholder="السعر">
+    </div>`).join('')}</div>
+    <div class="row" style="gap:8px;margin-top:10px">
+      <button class="btn btn-ghost btn-sm" style="flex:1" data-act="menu-save">حفظ المراجعة</button>
+      <button class="btn btn-primary btn-sm" style="flex:1" data-act="menu-publish">انشر المنيو</button>
+    </div>
+    <div class="tiny muted" style="margin-top:8px">«انشر» بيحوّل الجدول ده لمنيو المحل الرسمي — الأصناف اللي من غير سعر بتظهر «السعر عند الطلب».</div>
+  </div>
+  <div class="card"><div class="row"><h4 style="margin:0">المنيو المنشور دلوقتي</h4><span class="tag">${num(live.length)} صنف</span></div>
+    <div class="tiny muted" style="margin-top:8px">${live.slice(0, 6).map((i) => esc(i.name) + (i.price ? ' · ' + money(i.price) : ' · السعر عند الطلب')).join(' • ') || 'مفيش أصناف لسه'}</div>
+  </div>`;
+}
+async function saveMenuDraft(publish) {
+  const rows = readMenuRows().filter((r) => r.name);
+  if (!rows.length) return toast('اكتب صنف واحد على الأقل');
+  if (publish && !confirm('هنستبدل منيو المحل بالأصناف دي. متأكد؟')) return;
+  try {
+    const body = { items: rows.map((r) => ({ name: r.name, price: Number(r.price) || 0 })) };
+    if (publish) {
+      await api('/api/owner/menu/draft', { method: 'POST', body });
+      const r = await api('/api/owner/menu/publish', { method: 'POST', body: { mode: 'replace' } });
+      S.menuRows = null;
+      S.data['menu'] = await api('/api/owner/menu');
+      render();
+      toast('نشرت ' + num(r.added) + ' صنف' + (r.price_on_request ? ' · ' + num(r.price_on_request) + ' عند الطلب' : ''));
+      return;
+    }
+    S.data['menu'] = await api('/api/owner/menu/draft', { method: 'POST', body });
+    S.menuRows = null;
+    render();
+    toast('اتحفظت المراجعة');
+  } catch (e) { toast(e.message); }
+}
+function bindMenuFile() {
+  const f = document.getElementById('menu-file');
+  if (!f) return;
+  f.onchange = async () => {
+    const file = f.files && f.files[0];
+    if (!file) return;
+    const rows = readMenuRows().filter((r) => r.name).map((r) => ({ name: r.name, price: Number(r.price) || 0 }));
+    const rd = new FileReader();
+    rd.onload = () => {
+      const raw = String(rd.result || '');
+      const im = new Image();
+      im.onload = async () => {
+        let w = im.width, h = im.height, data = raw;
+        const max = 1280;
+        if (w > max || h > max) {
+          const k = Math.min(max / w, max / h);
+          w = Math.round(w * k); h = Math.round(h * k);
+          const cv = document.createElement('canvas');
+          cv.width = w; cv.height = h;
+          cv.getContext('2d').drawImage(im, 0, 0, w, h);
+          data = cv.toDataURL('image/jpeg', 0.82);
+        }
+        try {
+          S.data['menu'] = await api('/api/owner/menu/draft', { method: 'POST', body: { img: data, items: rows } });
+          S.menuRows = null;
+          render();
+          toast('اتحفظت الصورة — كمّل الأصناف وانشر');
+        } catch (e) { toast(e.message); }
+      };
+      im.src = raw;
+    };
+    rd.readAsDataURL(file);
+  };
+}
 function viewOwner(route) {
   const d = S.data['owner'];
   if (!d) return `<div class="topbar"><div class="who"><div class="addr" style="font-size:19px">محلي</div></div></div>${'<div class="skeleton"></div>'.repeat(3)}`;
-  const tab = route === '#/owner/req' ? 'req' : 'orders';
+  const tab = route === '#/owner/req' ? 'req' : route === '#/owner/menu' ? 'menu' : 'orders';
   return `<div class="topbar"><div class="who"><div class="addr" style="font-size:19px">${esc(d.shop.name)}</div>
     <div class="hello">صاحب المحل · ${esc(S.me.name)}</div></div>
     <button class="icon-btn" data-act="reload-owner">${icon('clock', 18)}</button></div>
@@ -1373,8 +1469,10 @@ function viewOwner(route) {
   <div class="tabbar">
     <button class="${tab === 'orders' ? 'on' : ''}" data-go="#/owner">طلبات المحل (${num(d.orders.length)})</button>
     <button class="${tab === 'req' ? 'on' : ''}" data-go="#/owner/req">محتاج تسعير (${num(d.requests.length)})</button>
+    <button class="${tab === 'menu' ? 'on' : ''}" data-go="#/owner/menu">منيو المحل</button>
   </div>
-  ${tab === 'orders'
+  ${tab === 'menu' ? viewOwnerMenu()
+    : tab === 'orders'
     ? (d.orders.length ? d.orders.map(ownerOrderCard).join('') : `<div class="empty"><div class="big">مفيش طلبات لسه</div><div class="small">أول ما يجيلك طلب هيظهر هنا على طول</div></div>`)
     : (d.requests.length ? d.requests.map(ownerReqCard).join('') : `<div class="empty"><div class="big">مفيش طلبات محتاجة تسعير</div><div class="small">لما عميل يكتب طلب مش موجود في المنيو هيظهر هنا</div></div>`)}
   <div style="height:14px"></div>`;
@@ -1688,6 +1786,10 @@ async function handleAct(act, d, e) {
       return;
     }
     if (act === 'set-theme') { setTheme(d.t); return; }
+    if (act === 'menu-photo') { const f = document.getElementById('menu-file'); if (f) f.click(); return; }
+    if (act === 'menu-add-row') { S.menuRows = readMenuRows(); S.menuRows.push({ name: '', price: '' }); S.data['menu'] = { ...(S.data['menu'] || {}), draft: { ...((S.data['menu'] || {}).draft || {}), items: S.menuRows } }; render(); return; }
+    if (act === 'menu-save') { await saveMenuDraft(false); return; }
+    if (act === 'menu-publish') { await saveMenuDraft(true); return; }
     if (act === 'make-recurring') {
       try {
         await api('/api/recurring', { method: 'POST', body: { orderId: Number(d.id), freq_days: Number(d.f) || 7 } });
@@ -1923,6 +2025,10 @@ async function ensureData(r) {
     if (prev && prev.status === next.trip.status && prev.driver?.lat === next.trip.driver?.lat) return;
     render(); return;
   }
+  if (r === '#/owner/menu') {
+    if (!S.data['menu']) { try { S.data['menu'] = await api('/api/owner/menu'); render(); } catch (e) {} }
+    return;
+  }
   if (r === '#/owner' || r === '#/owner/req') {
     const prev = JSON.stringify(S.data['owner'] || {});
     S.data['owner'] = await api('/api/owner/summary');
@@ -1988,6 +2094,7 @@ function updateTrack(o) {
 }
 function afterRender(r) {
   clearInterval(POLL);
+  if (r === '#/owner/menu') bindMenuFile();
   if (r === '#/posts' && !S.feed && !S.feedLoading) loadFeed();
   const ph = $('#ac-photo');
   if (ph) ph.onchange = () => {
