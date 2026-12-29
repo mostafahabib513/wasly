@@ -112,12 +112,12 @@ function render(){
     ${t.quote_status==='pending'?`<div class="tiny" style="margin:6px 0;color:var(--accent)">الفاتورة اتبعتت — مستني موافقة العميل (${money(t.quote_total)})</div>`
       :t.quote_status==='approved'?`<div class="tiny" style="margin:6px 0;color:var(--ok)">العميل وافق على ${money(t.quote_total)} ✓</div>`
       :t.quote_status==='rejected'?`<div class="tiny" style="margin:6px 0;color:var(--danger)">العميل رفض الفاتورة — متشتريش</div>`
-      :(!(t.total>0)?`<div style="margin:8px 0">
+      :(!(t.subtotal>0)?`<div style="margin:8px 0">
         <div class="small" style="font-weight:600;margin-bottom:6px">اكتب فاتورة للعميل</div>
         <textarea class="input" id="q-${t.id}" rows="3" placeholder="كل سطر: الصنف - السعر - الكمية&#10;كشري - 30 - 2"></textarea>
         <div class="row" style="gap:8px;margin-top:8px"><input class="input" id="qd-${t.id}" placeholder="التوصيل (ج)" style="flex:1"><button class="btn btn-primary btn-sm" data-quote="${t.id}">ابعت للعميل يوافق</button></div>
       </div>`:'')}
-    <div class="row"><span class="pill">${t.total>0?money(t.total):'السعر عند الطلب'} · ${t.payment==='electronic'?'دفع إلكتروني':'كاش'}</span>
+    <div class="row"><span class="pill">${t.subtotal>0?money(t.total):'السعر عند الطلب'} · ${t.payment==='electronic'?'دفع إلكتروني':'كاش'}</span>
       <button class="btn btn-primary btn-sm" data-next="${t.id}" data-st="${t.status==='accepted'?'picked':t.status==='picked'?'on_way':'delivered'}">${
         t.status==='accepted'?'استلمت من المحل':t.status==='picked'?'في الطريق للعميل':'تم التسليم'}</button></div>
   </div>`).join(''):'<div class="empty"><div class="big">مفيش طلبات مسندة ليك</div><div class="small">لما الأدمن يعينك هيظهر هنا</div></div>'}`;
