@@ -603,7 +603,7 @@ function shopItemsHTML(shop, items) {
   if (S.shopSort === 'pricey') list.sort((a, b) => b.price - a.price);
   if (!list.length) return `<div class="empty" style="margin:22px 0"><div class="big">${q ? 'مفيش صنف بالاسم ده' : 'مفيش أصناف في التصنيف ده'}</div><div class="small">${q ? 'جرّب كلمة تانية أو شيل البحث' : 'اختار تصنيف تاني'}</div></div>`;
   return list.map((it) => `<button class="itemrow" data-act="open-item" data-shop="${shop.id}" data-item="${it.id}">
-      <img class="it" src="${it.img || ''}" alt="${esc(it.name)}" loading="lazy">
+      ${it.img ? `<img class="it" src="${it.img}" alt="${esc(it.name)}" loading="lazy">` : `<span class="it" style="display:grid;place-items:center;background:var(--surface-3);color:var(--muted);font-weight:700">${esc((it.name || '؟').trim()[0] || '؟')}</span>`}
       <div style="flex:1"><div class="nm">${esc(it.name)}</div><div class="pr">${it.price > 0 ? money(it.price) : 'السعر عند الطلب'}</div></div>
       <div class="plus">${icon('plus', 17)}</div>
     </button>`).join('');
