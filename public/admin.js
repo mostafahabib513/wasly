@@ -100,7 +100,7 @@ function render(){
   <div class="card"><h4>محفظة العملاء</h4>
     <div class="tiny muted">الرصيد بيتشحن كاش من هنا أو بكود شحن — مفيش بوابة دفع إلكتروني في التطبيق خالص.</div>
     <div class="statgrid" style="margin-top:10px">
-      ${statCard((d.wallet&&d.wallet.total)||0,'إجمالي أرصدة العملاء')}${statCard((d.wallet&&d.wallet.cashback_today)||0,'كاش باك النهاردة')}${statCard((d.wallet&&d.wallet.codes_unused)||0,'أكواد متاحة')}
+      ${statCard((d.wallet&&d.wallet.total)||0,'إجمالي أرصدة العملاء')}${statCard((d.wallet&&d.wallet.codes_unused)||0,'أكواد متاحة')}
     </div>
     <div class="tiny muted" style="margin:12px 0 6px">شحن كاش لعميل</div>
     <div class="fees">
