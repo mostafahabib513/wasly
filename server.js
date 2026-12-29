@@ -1315,7 +1315,7 @@ app.get('/icon/:name', (req, res) => {
   const raw = String(req.params.name);
   const isJpg = /\.jpe?g$/i.test(raw);
   const name = raw.replace(/\.(png|jpe?g)$/i, '');
-  const b64 = ICONS[name];
+  const b64 = ICONS[raw] || ICONS[name];
   if (!b64) return res.status(404).type('text/plain').send('not found');
   if (!iconCache.has(name)) iconCache.set(name, Buffer.from(b64, 'base64'));
   res.setHeader('Content-Type', isJpg ? 'image/jpeg' : 'image/png');
