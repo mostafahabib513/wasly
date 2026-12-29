@@ -31,6 +31,10 @@ try { db.exec('ALTER TABLE order_items ADD COLUMN img TEXT'); } catch (e) {}
 try { db.exec('ALTER TABLE users ADD COLUMN shop_id INTEGER'); } catch (e) {}
 try { db.exec('ALTER TABLE users ADD COLUMN photo TEXT'); } catch (e) {}
 try { db.exec('ALTER TABLE users ADD COLUMN must_set INTEGER DEFAULT 0'); } catch (e) {}
+try { db.exec('ALTER TABLE orders ADD COLUMN quote_status TEXT'); } catch (e) {}
+try { db.exec('ALTER TABLE orders ADD COLUMN quote_total REAL'); } catch (e) {}
+try { db.exec('ALTER TABLE orders ADD COLUMN quote_lines TEXT'); } catch (e) {}
+try { db.exec('ALTER TABLE orders ADD COLUMN quote_note TEXT'); } catch (e) {}
 try { db.exec('ALTER TABLE order_items ADD COLUMN note TEXT'); } catch (e) {}
 try { db.exec('ALTER TABLE order_items ADD COLUMN shop_id INTEGER'); } catch (e) {}
 try { db.exec('ALTER TABLE orders ADD COLUMN multi_fee REAL DEFAULT 0'); } catch (e) {}
@@ -121,7 +125,8 @@ if (!db.prepare('SELECT COUNT(*) c FROM sections').get().c) {
       const tag = { breakfast: 'فطار بلدي طازة', market: 'بقالة وطلبات البيت', butcher: 'لحوم وفراخ طازة', grill: 'مشويات على الفحم', sweets: 'حلويات شرقية وغربية', pharmacy: 'دوا وصيدلية', frozen: 'مجمدات', fateer: 'فطير مشلتت', snacks: 'تسالي ومكسرات', home: 'أدوات منزلية', furniture: 'مفروشات', tuktuk: 'مشاوير توكتوك' }[icon] || '';
       const sr = insShop.run(sid, shop, tag, (4.5 + Math.random() * 0.5).toFixed(1), 20 + Math.floor(Math.random() * 300), 15 + Math.floor(Math.random() * 25), (0.4 + Math.random() * 3).toFixed(1), i === 0 ? 'الأكثر طلباً' : '', i, '/img/cover-' + icon + '.jpg');
       const shopId = Number(sr.lastInsertRowid);
-      shopMenu(icon, i).forEach(([n, p, im], k) => insItem.run(shopId, n, p, k, '/img/' + im + '.jpg'));
+      const keepPrice = shop === 'الديب'; // أسعار مشويات الديب جاية من صور مصطفى — الباقي «السعر عند الطلب»
+      shopMenu(icon, i).forEach(([n, p, im], k) => insItem.run(shopId, n, keepPrice ? p : 0, k, '/img/' + im + '.jpg'));
     });
   });
 }
@@ -488,7 +493,7 @@ function orderView(o, withItems = true, viewer = null) {
   const shopNames = [...new Set(items.map((i) => i.shop_name).filter(Boolean))];
   const customer = db.prepare('SELECT name, phone FROM users WHERE id=?').get(o.user_id);
   return {
-    ...o, no: o.daily_no || null, shop_name: (o.shops_count || 1) > 1 ? 'أكتر من محل' : (shop ? shop.name : 'طلب خاص'), shop_img: shop ? shop.img : '/img/cover-market.jpg', items, shops: shopNames,
+    ...o, no: o.daily_no || null, quote: o.quote_lines ? (() => { try { return JSON.parse(o.quote_lines); } catch (e) { return null; } })() : null, shop_name: (o.shops_count || 1) > 1 ? 'أكتر من محل' : (shop ? shop.name : 'طلب خاص'), shop_img: shop ? shop.img : '/img/cover-market.jpg', items, shops: shopNames,
     courier: courier ? { id: courier.id, name: courier.name, phone: courier.phone, photo: '/img/courier' + (courier.id % 3) + '.jpg', rating: 4.8, trips: 128, lat: allowLoc ? courier.lat : null, lng: allowLoc ? courier.lng : null, loc_at: allowLoc ? courier.loc_at : null } : null,
     tracking: allowLoc && active, eta, eta_km: km ? Math.round(km * 10) / 10 : null, server_now: now(), dest: DEST,
     customer_name: customer ? customer.name : '',
@@ -892,6 +897,37 @@ app.post('/api/courier/orders/:id/claim', (req, res) => {
   res.json({ ok: true, order: orderView(db.prepare('SELECT * FROM orders WHERE id=?').get(o.id), true, req.user) });
 });
 
+// ----- السائق يبعت فاتورة (السعر النهائي شامل التوصيل) والعميل يوافق -----
+app.post('/api/courier/orders/:id/quote', (req, res) => {
+  if (!need(req, res, ['courier', 'admin'])) return;
+  const o = db.prepare('SELECT * FROM orders WHERE id=?').get(Number(req.params.id));
+  if (!o) return res.status(404).json({ error: 'الطلب مش موجود' });
+  if (o.courier_id && o.courier_id !== req.user.id && req.user.role !== 'admin') return res.status(403).json({ error: 'الطلب ده مش بتاعك' });
+  const lines = Array.isArray((req.body || {}).lines) ? req.body.lines : [];
+  const clean = lines.map((l) => ({ name: String(l.name || '').slice(0, 80), qty: Math.max(1, Math.min(99, Number(l.qty) || 1)), price: Math.max(0, Math.min(100000, Number(l.price) || 0)) })).filter((l) => l.name && l.price > 0);
+  if (!clean.length) return res.status(400).json({ error: 'اكتب بنود الفاتورة الأول' });
+  const delivery = Math.max(0, Math.min(100000, Number((req.body || {}).delivery) || 0));
+  const total = Math.round((clean.reduce((a, l) => a + l.price * l.qty, 0) + delivery) * 100) / 100;
+  const note = String((req.body || {}).note || '').slice(0, 200);
+  db.prepare("UPDATE orders SET quote_status='pending', quote_total=?, quote_lines=?, quote_note=?, courier_id=COALESCE(courier_id, ?), status=CASE WHEN status='new' THEN 'accepted' ELSE status END, accepted_at=COALESCE(accepted_at, ?) WHERE id=?")
+    .run(total, JSON.stringify({ lines: clean, delivery }), note, req.user.id, now(), o.id);
+  notifyOrder(o.id);
+  sseTo(o.user_id, 'order:quote', { id: o.id, total });
+  res.json({ ok: true, order: orderView(db.prepare('SELECT * FROM orders WHERE id=?').get(o.id), true, req.user) });
+});
+
+app.post('/api/orders/:id/quote/approve', (req, res) => {
+  if (!need(req, res)) return;
+  const o = db.prepare('SELECT * FROM orders WHERE id=?').get(Number(req.params.id));
+  if (!o || (o.user_id !== req.user.id && req.user.role !== 'admin')) return res.status(404).json({ error: 'الطلب مش موجود' });
+  if (o.quote_status !== 'pending') return res.status(400).json({ error: 'مفيش فاتورة مستنية موافقتك' });
+  const ok = (req.body || {}).ok !== false;
+  db.prepare('UPDATE orders SET quote_status=?, total=CASE WHEN ? THEN COALESCE(quote_total, total) ELSE total END WHERE id=?').run(ok ? 'approved' : 'rejected', ok ? 1 : 0, o.id);
+  notifyOrder(o.id);
+  if (o.courier_id) sseTo(o.courier_id, 'order:quote', { id: o.id, approved: ok });
+  res.json({ ok: true, approved: ok, order: orderView(db.prepare('SELECT * FROM orders WHERE id=?').get(o.id), true, req.user) });
+});
+
 // ----- admin -----
 app.get('/api/admin/summary', (req, res) => {
   if (!need(req, res, ['admin'])) return;
@@ -1111,7 +1147,8 @@ if (!db.prepare("SELECT COUNT(*) c FROM items WHERE options<>''").get().c) {
 const parseOpts = (s) => { try { return JSON.parse(s || '{}'); } catch (e) { return {}; } };
 function priceOf(item, size, addons) {
   const o = parseOpts(item.options);
-  let p = item.price;
+  let p = Number(item.price) || 0;
+  if (!p) return 0; // السعر عند الطلب
   const sz = (o.sizes || []).find((x) => x.name === size);
   if (sz) p += sz.delta;
   for (const a of addons || []) {
