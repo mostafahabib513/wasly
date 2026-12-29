@@ -35,6 +35,8 @@ try { db.exec('ALTER TABLE order_items ADD COLUMN shop_id INTEGER'); } catch (e)
 try { db.exec('ALTER TABLE orders ADD COLUMN multi_fee REAL DEFAULT 0'); } catch (e) {}
 try { db.exec('ALTER TABLE orders ADD COLUMN shops_count INTEGER DEFAULT 1'); } catch (e) {}
 try { db.exec('ALTER TABLE orders ADD COLUMN area TEXT'); } catch (e) {}
+try { db.exec('ALTER TABLE orders ADD COLUMN daily_no INTEGER'); } catch (e) {}
+try { db.exec('ALTER TABLE orders ADD COLUMN day_key TEXT'); } catch (e) {}
 db.exec(`CREATE TABLE IF NOT EXISTS requests (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT UNIQUE, user_id INTEGER NOT NULL, shop_id INTEGER, text TEXT NOT NULL, qty INTEGER DEFAULT 1, img TEXT DEFAULT '', status TEXT DEFAULT 'new', price REAL, admin_note TEXT DEFAULT '', order_id INTEGER, created_at INTEGER, quoted_at INTEGER, decided_at INTEGER)`);
 const FEE_DEFAULTS = { delivery_fee: '10', service_fee: '2.5', multi_shop_fee: '10' };
 for (const [k, v] of Object.entries(FEE_DEFAULTS)) db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?,?)').run(k, v);
@@ -149,11 +151,66 @@ function auth(req, res, next) {
   }
   next();
 }
+// ----- live updates (SSE) -----
+const sseClients = new Set();
+const lastLocPush = new Map();
+function sseSend(c, event, data) { try { c.res.write('event: ' + event + '\ndata: ' + JSON.stringify(data) + '\n\n'); } catch (e) {} }
+function sseTo(userId, event, data) { for (const c of sseClients) if (c.userId === Number(userId)) sseSend(c, event, data); }
+function sseRole(role, event, data) { for (const c of sseClients) if (c.role === role) sseSend(c, event, data); }
+function notifyOrder(orderId) {
+  const o = db.prepare('SELECT * FROM orders WHERE id=?').get(Number(orderId));
+  if (!o) return;
+  const payload = { id: o.id, status: o.status, courier_id: o.courier_id, no: o.daily_no, total: o.total };
+  sseTo(o.user_id, 'order:update', payload);
+  if (o.courier_id) sseTo(o.courier_id, 'order:update', payload);
+  sseRole('admin', 'order:update', payload);
+}
+function notifyNewOrder(orderId) {
+  const o = db.prepare('SELECT * FROM orders WHERE id=?').get(Number(orderId));
+  if (!o) return;
+  const shop = o.shop_id ? db.prepare('SELECT name FROM shops WHERE id=?').get(o.shop_id) : null;
+  const payload = { id: o.id, no: o.daily_no, shop_name: shop ? shop.name : 'طلب خاص', total: o.total, area: o.area || '', address: o.address, shops_count: o.shops_count || 1, at: now() };
+  sseRole('courier', 'order:new', payload);
+  sseRole('admin', 'order:new', payload);
+  sseTo(o.user_id, 'order:update', { id: o.id, status: o.status, no: o.daily_no });
+}
+
+// ----- daily order number: 1,2,3 ... resets at midnight (Cairo) -----
+const CAIRO_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' });
+const dayKey = () => CAIRO_DAY.format(new Date());
+function stampDailyNo(id) {
+  const k = dayKey();
+  db.prepare('UPDATE orders SET day_key=?, daily_no=(SELECT COALESCE(MAX(daily_no),0)+1 FROM orders WHERE day_key=?) WHERE id=?').run(k, k, Number(id));
+  const row = db.prepare('SELECT daily_no FROM orders WHERE id=?').get(Number(id));
+  return row ? row.daily_no : null;
+}
+
 app.use(auth);
+
+// live updates: needs a signed-in user, so it is registered after the auth middleware
+app.get('/api/events', (req, res) => {
+  if (!req.user) return res.status(401).end();
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream; charset=utf-8',
+    'Cache-Control': 'no-cache, no-transform',
+    Connection: 'keep-alive',
+    'X-Accel-Buffering': 'no',
+  });
+  res.write('retry: 2000\n\n');
+  const client = { res, userId: req.user.id, role: req.user.role };
+  sseClients.add(client);
+  const hb = setInterval(() => { try { res.write(': hb\n\n'); } catch (e) {} }, 20000);
+  req.on('close', () => { clearInterval(hb); sseClients.delete(client); });
+});
+
 
 function need(req, res, roles) {
   if (!req.user) { res.status(401).json({ error: 'سجّل الدخول الأول' }); return false; }
   if (roles && !roles.includes(req.user.role)) { res.status(403).json({ error: 'مش مسموح' }); return false; }
+  if (roles && roles.includes('admin') && req.user.role === 'admin' && !isAdminPhone(req.user.phone)) {
+    res.status(403).json({ error: 'الرقم ده مش من أرقام الإدارة' });
+    return false;
+  }
   return true;
 }
 const publicUser = (u) => ({ id: u.id, phone: u.phone, name: u.name, role: u.role, address: u.address, coins: u.coins, shop_id: u.shop_id || null, photo: u.photo || '' });
@@ -357,6 +414,15 @@ function catOf(name) {
 // ----- delivery areas (fixed price per destination; price includes the 2.5 service) -----
 db.exec("CREATE TABLE IF NOT EXISTS areas (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE NOT NULL, price REAL NOT NULL, sort INTEGER DEFAULT 0)");
 const SERVICE = () => setting('service_fee');
+// ----- who may open the admin panel: the owner's number plus whoever he adds -----
+const adminPhones = () => {
+  const r = db.prepare("SELECT value FROM settings WHERE key='admin_phones'").get();
+  try { const a = JSON.parse(r ? r.value : '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+};
+const saveAdminPhones = (list) => db.prepare("INSERT INTO settings (key,value) VALUES ('admin_phones',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(JSON.stringify(list));
+const isAdminPhone = (phone) => { const list = adminPhones(); return !list.length || list.includes(String(phone || '')); };
+function addAdminPhone(phone) { const list = adminPhones(); if (!list.includes(String(phone))) { list.push(String(phone)); saveAdminPhones(list); } }
+function removeAdminPhone(phone) { saveAdminPhones(adminPhones().filter((p) => p !== String(phone))); }
 const AREAS = [['قها', 15], ['هايبر بندة', 15], ['هايبر كازيون', 15], ['هايبر بيم', 15], ['مول العابد', 100], ['ورا المزلقان', 20], ['ورا الكوبري', 20], ['توشكا القديمة', 20], ['توشكا الجديدة', 25], ['الحسانيه', 25], ['الزهار', 40], ['خلوة سنهورة', 60], ['عزبة سائم', 60], ['يناير', 30], ['عزبة حمدي', 35], ['سيدي عبد الله', 50], ['شرف الدين', 60], ['طنان', 90], ['الارنبطه', 40], ['كرنوب', 20], ['المرجوشي', 50], ['مصنع الاستالس', 30], ['عزبة علوي', 40], ['الأحداث', 40], ['سنهورة', 60], ['نامول', 60], ['سكة ترسا', 35], ['مزلقان زكي', 40], ['الفؤادية', 40], ['ترسا', 60], ['شبرا هارس', 60], ['دندنا', 70], ['كفر الجمال', 70], ['طوخ', 80], ['مشتهر', 90], ['سندهور', 100], ['بنها', 160], ['قرشندة', 80], ['أجهور الكبرى', 110], ['أجهور الصغرى', 80], ['المصنع الحربي', 30], ['أبوفت', 40], ['كوبري الصحارة', 50], ['شركة كمارا', 45], ['قرفيل', 60], ['القاعدة', 25], ['شركة بندة', 40], ['سندبيس', 60], ['البرادعة', 80], ['القناطر الخيرية', 180], ['سنديون', 60], ['شركة روستي', 60], ['قلها', 80], ['كفر أبو جمعة', 90], ['قليوب', 90], ['ميت حلفا', 150], ['أبو سنة', 120], ['ميت نما', 150], ['دائري', 150], ['شبرا الخيمة', 150], ['بهتيم', 200], ['منشاة العمار', 130], ['العمار', 140], ['شيبين القناطر', 160], ['السد', 110], ['جزيرة النجدي', 140], ['منشورة نامول', 70], ['خط12', 100], ['عزبة صلاح الصغيره', 80], ['عزبة صلاح الكبيره', 100]];
 if (!db.prepare('SELECT COUNT(*) c FROM areas').get().c) {
   const ins = db.prepare('INSERT OR IGNORE INTO areas (name, price, sort) VALUES (?,?,?)');
@@ -395,7 +461,7 @@ function orderView(o, withItems = true, viewer = null) {
   const shopNames = [...new Set(items.map((i) => i.shop_name).filter(Boolean))];
   const customer = db.prepare('SELECT name, phone FROM users WHERE id=?').get(o.user_id);
   return {
-    ...o, shop_name: (o.shops_count || 1) > 1 ? 'أكتر من محل' : (shop ? shop.name : 'طلب خاص'), shop_img: shop ? shop.img : '/img/cover-market.jpg', items, shops: shopNames,
+    ...o, no: o.daily_no || null, shop_name: (o.shops_count || 1) > 1 ? 'أكتر من محل' : (shop ? shop.name : 'طلب خاص'), shop_img: shop ? shop.img : '/img/cover-market.jpg', items, shops: shopNames,
     courier: courier ? { id: courier.id, name: courier.name, phone: courier.phone, photo: '/img/courier' + (courier.id % 3) + '.jpg', rating: 4.8, trips: 128, lat: allowLoc ? courier.lat : null, lng: allowLoc ? courier.lng : null, loc_at: allowLoc ? courier.loc_at : null } : null,
     tracking: allowLoc && active, eta, eta_km: km ? Math.round(km * 10) / 10 : null, server_now: now(), dest: DEST,
     customer_name: customer ? customer.name : '',
@@ -438,7 +504,9 @@ app.post('/api/orders', (req, res) => {
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
     .run(code('W'), req.user.id, rows[0].shopId, 'new', subtotal, delivery, service, discount, total, String(address).trim(), String(notes || ''), 'cash', 'customer', 'none', now(), ptoken(), multiFee, shopsCount, area.name);
   const oid = Number(r.lastInsertRowid);
+  stampDailyNo(oid);
   for (const { item, qty, unit, label, note, shopId: sid } of rows) db.prepare('INSERT INTO order_items (order_id,item_id,name,price,qty,img,note,shop_id) VALUES (?,?,?,?,?,?,?,?)').run(oid, item.id, label, unit, qty, item.img || '', note || '', sid);
+  notifyNewOrder(oid);
   res.json({ order: orderView(db.prepare('SELECT * FROM orders WHERE id=?').get(oid)) });
 });
 
@@ -620,8 +688,10 @@ app.post('/api/requests/:id/confirm', (req, res) => {
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
     .run(code('W'), req.user.id, r.shop_id || null, 'new', subtotal, delivery, service, 0, total, address, 'طلب خاص: ' + r.text.slice(0, 180), 'cash', 'request', 'none', now(), ptoken());
   const oid = Number(o.lastInsertRowid);
+  stampDailyNo(oid);
   db.prepare('INSERT INTO order_items (order_id,item_id,name,price,qty,img,shop_id) VALUES (?,?,?,?,?,?,?)')
     .run(oid, null, label, subtotal, Math.max(1, Number(r.qty) || 1), r.img || '', r.shop_id || null);
+  notifyNewOrder(oid);
   db.prepare("UPDATE requests SET status='accepted', order_id=?, decided_at=? WHERE id=?").run(oid, now(), r.id);
   res.json({ order: orderView(db.prepare('SELECT * FROM orders WHERE id=?').get(oid), true, req.user), request_id: r.id });
 });
@@ -690,6 +760,15 @@ app.post('/api/courier/ping', (req, res) => {
   const { lat, lng, online } = req.body || {};
   db.prepare('UPDATE users SET lat=?, lng=?, loc_at=?, online=? WHERE id=?')
     .run(Number(lat) || req.user.lat, Number(lng) || req.user.lng, now(), online ? 1 : 0, req.user.id);
+  const act = db.prepare("SELECT id, user_id FROM orders WHERE courier_id=? AND status IN ('accepted','picked','on_way') ORDER BY id DESC LIMIT 1").get(req.user.id);
+  if (act) {
+    const t = lastLocPush.get(act.id) || 0;
+    if (now() - t > 1500) {
+      lastLocPush.set(act.id, now());
+      const u = db.prepare('SELECT lat, lng, loc_at FROM users WHERE id=?').get(req.user.id);
+      sseTo(act.user_id, 'courier:loc', { id: act.id, lat: u.lat, lng: u.lng, at: u.loc_at });
+    }
+  }
   res.json({ ok: true });
 });
 app.get('/api/courier/tasks', (req, res) => {
@@ -707,6 +786,7 @@ app.post('/api/courier/orders/:id/status', (req, res) => {
   const stamp = next === 'accepted' ? 'accepted_at' : next === 'picked' ? 'picked_at' : next === 'delivered' ? 'delivered_at' : null;
   db.prepare(`UPDATE orders SET status=?${stamp ? ', ' + stamp + '=?' : ''} WHERE id=?`).run(...(stamp ? [next, now(), o.id] : [next, o.id]));
   if (next === 'delivered') addCoins(o.user_id, COIN.order, 'طلب توصيل', o.code);
+  notifyOrder(o.id);
   res.json({ ok: true, order: orderView(db.prepare('SELECT * FROM orders WHERE id=?').get(o.id)) });
 });
 
@@ -780,6 +860,7 @@ app.post('/api/courier/orders/:id/claim', (req, res) => {
   if (o.courier_id) return res.status(409).json({ error: 'حد تاني خد الطلب ده' });
   const upd = db.prepare("UPDATE orders SET courier_id=?, status=CASE WHEN status='new' THEN 'accepted' ELSE status END, accepted_at=COALESCE(accepted_at, ?) WHERE id=? AND courier_id IS NULL").run(req.user.id, now(), o.id);
   if (!upd.changes) return res.status(409).json({ error: 'حد تاني خد الطلب ده' });
+  notifyOrder(o.id);
   res.json({ ok: true, order: orderView(db.prepare('SELECT * FROM orders WHERE id=?').get(o.id), true, req.user) });
 });
 
@@ -825,7 +906,9 @@ app.post('/api/admin/orders', (req, res) => {
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
     .run(code('W'), cust.id, shop.id, 'awaiting_approval', subtotal, delivery, service, 0, total, String(address || cust.address || '').trim(), String(notes || ''), 'cash', 'admin', 'pending', now(), ptoken());
   const oid = Number(r.lastInsertRowid);
+  stampDailyNo(oid);
   for (const { d, qty } of rows) db.prepare('INSERT INTO order_items (order_id,item_id,name,price,qty) VALUES (?,?,?,?,?)').run(oid, d.id, d.name, d.price, qty);
+  notifyNewOrder(oid);
   res.json({ order: orderView(db.prepare('SELECT * FROM orders WHERE id=?').get(oid)) });
 });
 
@@ -834,6 +917,7 @@ app.post('/api/admin/orders/:id/assign', (req, res) => {
   const o = db.prepare('SELECT * FROM orders WHERE id=?').get(Number(req.params.id));
   if (!o) return res.status(404).json({ error: 'الطلب مش موجود' });
   db.prepare("UPDATE orders SET courier_id=?, status='accepted', accepted_at=? WHERE id=?").run(Number(req.body.courierId), now(), o.id);
+  notifyOrder(o.id);
   res.json({ ok: true });
 });
 
@@ -884,6 +968,7 @@ app.post('/api/setup/admin', (req, res) => {
   if (!password || String(password).length < 8) return res.status(400).json({ error: 'الباسورد 8 حروف على الأقل' });
   const r = db.prepare('INSERT INTO users (phone, name, password_hash, role, address, created_at) VALUES (?,?,?,?,?,?)')
     .run(String(phone), String(name || 'الإدارة'), hash(String(password)), 'admin', String(address || ''), now());
+  addAdminPhone(String(phone));
   const token = crypto.randomBytes(24).toString('hex');
   db.prepare('INSERT INTO sessions (token, user_id, created_at) VALUES (?,?,?)').run(token, Number(r.lastInsertRowid), now());
   res.setHeader('Set-Cookie', `w_token=${token}; Path=/; Max-Age=31536000; SameSite=Lax`);
@@ -1161,6 +1246,8 @@ app.post('/api/admin/role', (req, res) => {
   const u = db.prepare('SELECT id, role, shop_id FROM users WHERE phone=?').get(String(phone || '').trim());
   if (!u) return res.status(404).json({ error: 'مفيش حساب بالرقم ده — خلّيه يعمل حساب عادي الأول' });
   if (u.role === 'admin' && role !== 'admin' && u.id === req.user.id) return res.status(400).json({ error: 'مش تقدر تشيل صلاحية نفسك' });
+  if (role === 'admin') addAdminPhone(String(phone).trim());
+  if (role !== 'admin' && u.role === 'admin') removeAdminPhone(String(phone).trim());
   let sid = null;
   if (role === 'owner') {
     sid = Number(shopId) || 0;
