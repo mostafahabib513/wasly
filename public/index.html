@@ -3,11 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
-<meta name="theme-color" content="#14553C">
-<title>وصلي · Wasly</title>
+<meta name="theme-color" content="#120707">
+<title>وصلي</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="icon" type="image/png" sizes="32x32" href="/icon/32.png">
+<link rel="icon" type="image/png" sizes="180x180" href="/icon/180.png">
 <link rel="apple-touch-icon" sizes="180x180" href="/icon/180.png">
+<link rel="icon" type="image/jpeg" sizes="192x192" href="/icon/192.jpg">
 <link rel="apple-touch-startup-image" href="/icon/text-512.png">
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -16,12 +17,30 @@
 <meta name="mobile-web-app-capable" content="yes">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <link rel="stylesheet" href="/styles.css">
+<style>
+/* ---------- auth screen (logo hero) ---------- */
+.authwrap{min-height:100vh;min-height:100dvh;background:radial-gradient(130% 80% at 50% 0%,#3b0d08 0%,#1b0705 46%,#0a0403 100%);padding:24px 16px 36px;display:flex;flex-direction:column;align-items:center;gap:16px;position:relative}
+.auth-theme{position:absolute;top:16px;left:16px;background:rgba(255,255,255,.08);color:#f4d68f;border:1px solid rgba(244,214,143,.22)}
+.authlogo{width:min(90vw,340px);height:auto;border-radius:22px;box-shadow:0 20px 48px rgba(0,0,0,.6),0 0 0 1px rgba(244,214,143,.18);margin-top:28px;display:block}
+.authcard{width:100%;max-width:400px;background:rgba(22,11,8,.9);border:1px solid rgba(244,214,143,.16);border-radius:24px;padding:20px 18px;box-shadow:0 18px 40px rgba(0,0,0,.45)}
+.authcard .field label{color:#e6d6b3}
+.authcard .input{background:rgba(255,255,255,.06);border:1px solid rgba(244,214,143,.18);color:#f6efe1}
+.authcard .input::placeholder{color:rgba(246,239,225,.32)}
+.authcard .seg{background:rgba(255,255,255,.06)}
+.authcard .seg button{color:#cbb992}
+.authcard .seg button.on{background:linear-gradient(180deg,#f0c463,#c9963a);color:#2b1708}
+.authh{color:#f4d68f;font-size:22px;margin:0 0 8px;font-family:'Cairo',system-ui,sans-serif}
+.authcard .btn-primary{background:linear-gradient(180deg,#f0c463,#c9963a);color:#2b1708;box-shadow:0 8px 20px rgba(201,150,58,.25)}
+.authcard .tiny.muted{color:rgba(230,214,179,.65)}
+</style>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
 <g id="i-home"><path d="M4.2 11.4 12 4.6l7.8 6.8"/><path d="M6.2 10.4v7.4a2.2 2.2 0 0 0 2.2 2.2h7.2a2.2 2.2 0 0 0 2.2-2.2v-7.4"/><path d="M10.2 20v-3.2a1.8 1.8 0 0 1 3.6 0V20"/></g>
 <g id="i-tuktuk"><path d="M4 17.2v-4.6a2 2 0 0 1 2-2h5.6l3 3.2h4.6a1.8 1.8 0 0 1 1.8 1.8v1.6"/><path d="M4.2 10.6 6.4 6.6h4.6l1.4 4"/><circle cx="7.4" cy="17.6" r="1.9"/><circle cx="17.2" cy="17.6" r="1.9"/></g>
 <g id="i-orders"><rect x="5.4" y="3.6" width="13.2" height="16.8" rx="2.6"/><path d="M9.2 3.6h5.6v1.6a1.6 1.6 0 0 1-1.6 1.6h-2.4a1.6 1.6 0 0 1-1.6-1.6z"/><path d="M9.2 10.6h5.6M9.2 14h5.6M9.2 17.4h3.4"/></g>
+<g id="i-card"><rect x="2.8" y="5.4" width="18.4" height="13.2" rx="2.8"/><path d="M2.8 9.8h18.4"/><path d="M6.4 15.2h3.2"/></g>
+<g id="i-wallet"><path d="M3.2 8.2a2.4 2.4 0 0 1 2.4-2.4h11.6"/><rect x="3.2" y="8.2" width="17.6" height="11.4" rx="2.6"/><circle cx="16.4" cy="13.9" r="1.1"/></g>
 <g id="i-coins"><ellipse cx="12" cy="7.6" rx="6.2" ry="2.6"/><path d="M5.8 7.6v4.2c0 1.4 2.8 2.6 6.2 2.6s6.2-1.2 6.2-2.6V7.6"/><path d="M5.8 11.8v4.2c0 1.4 2.8 2.6 6.2 2.6s6.2-1.2 6.2-2.6v-4.2"/></g>
 <g id="i-user"><circle cx="12" cy="8.4" r="3.6"/><path d="M4.8 20.4c.6-3.9 3.5-6.2 7.2-6.2s6.6 2.3 7.2 6.2"/></g>
 <g id="i-search"><circle cx="10.8" cy="10.8" r="6.2"/><path d="m15.4 15.4 4.4 4.4"/></g>
