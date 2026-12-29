@@ -893,7 +893,8 @@ function viewOrder(id) {
     </div></div>
     <div class="row" style="margin-top:12px;gap:8px">
       <a class="btn btn-ghost btn-sm" style="flex:1" href="tel:${esc(o.courier.phone)}">${icon('phone', 16)} اتصل</a>
-      <a class="btn btn-primary btn-sm" style="flex:1" href="${wa}" target="_blank" rel="noopener">${icon('chat', 16)} واتساب</a>
+      <a class="btn btn-ghost btn-sm" style="flex:1" href="${wa}" target="_blank" rel="noopener">${icon('chat', 16)} واتساب</a>
+      <button class="btn btn-primary btn-sm" style="flex:1" data-act="chat" data-id="${o.id}">${icon('chat', 16)} شات الطلب</button>
     </div>
   </div>` : ''}
   <div class="card">
@@ -1557,6 +1558,9 @@ async function handleAct(act, d, e) {
       return;
     }
     if (act === 'set-theme') { setTheme(d.t); return; }
+    if (act === 'chat') { openOrderChat(d.id); return; }
+    if (act === 'chat-send') { await sendOrderChat(); return; }
+    if (act === 'chat-close') { const sh = $('#chat-sheet'); if (sh) sh.remove(); if (window.__chatTimer) clearInterval(window.__chatTimer); return; }
     if (act === 'q-ok' || act === 'q-no') {
       await api('/api/orders/' + d.id + '/quote/approve', { method: 'POST', body: { ok: act === 'q-ok' } });
       S.data['order:' + d.id] = null;
@@ -1576,6 +1580,49 @@ async function handleAct(act, d, e) {
       return;
     }
   } catch (err) { toast(err.message || 'حصل خطأ'); }
+}
+
+/* ---------- order chat ---------- */
+let CHAT_ORDER = null;
+async function openOrderChat(orderId) {
+  CHAT_ORDER = orderId;
+  const old = document.getElementById('chat-sheet');
+  if (old) old.remove();
+  const wrap = document.createElement('div');
+  wrap.id = 'chat-sheet';
+  wrap.className = 'sheet-wrap';
+  wrap.innerHTML = `<div class="sheet" style="max-height:78vh;display:flex;flex-direction:column">
+    <div class="row" style="margin-bottom:10px"><h4 style="margin:0">${icon('chat', 17)} شات الطلب</h4>
+      <button class="icon-btn" data-act="chat-close">${icon('close', 16)}</button></div>
+    <div id="chat-list" style="flex:1;overflow:auto;min-height:120px"></div>
+    <div class="row" style="gap:8px;margin-top:10px"><input class="input" id="chat-in" placeholder="اكتب رسالة…" style="flex:1">
+      <button class="btn btn-primary btn-sm" data-act="chat-send">إرسال</button></div>
+  </div>`;
+  document.body.appendChild(wrap);
+  await loadOrderChat();
+  if (window.__chatTimer) clearInterval(window.__chatTimer);
+  window.__chatTimer = setInterval(loadOrderChat, 4000);
+}
+async function loadOrderChat() {
+  if (!CHAT_ORDER) return;
+  const box = document.getElementById('chat-list');
+  if (!box) { if (window.__chatTimer) clearInterval(window.__chatTimer); return; }
+  try {
+    const d = await api('/api/orders/' + CHAT_ORDER + '/chat');
+    const me = S.me ? S.me.id : 0;
+    box.innerHTML = (d.messages || []).length ? d.messages.map((m) => `<div style="display:flex;justify-content:${m.user_id === me ? 'flex-start' : 'flex-end'};margin:6px 0">
+      <div style="max-width:80%;background:${m.user_id === me ? 'var(--brand)' : 'var(--surface-3)'};color:${m.user_id === me ? 'var(--brand-ink)' : 'var(--text)'};padding:9px 12px;border-radius:14px;font-size:13.5px">
+        <div style="font-size:11px;opacity:.75;margin-bottom:3px">${esc(m.role === 'courier' ? 'السائق' : m.role === 'admin' ? 'الإدارة' : 'العميل')}</div>${esc(m.text)}</div></div>`).join('')
+      : `<div class="small muted" style="text-align:center;margin-top:20px">${d.closed ? 'الشات اتقفل بعد التسليم' : 'مفيش رسايل لسه — ابدأ الكلام'}</div>`;
+    box.scrollTop = box.scrollHeight;
+  } catch (e) {}
+}
+async function sendOrderChat() {
+  const inp = document.getElementById('chat-in');
+  const text = (inp && inp.value || '').trim();
+  if (!text || !CHAT_ORDER) return;
+  inp.value = '';
+  try { await api('/api/orders/' + CHAT_ORDER + '/chat', { method: 'POST', body: { text } }); await loadOrderChat(); } catch (e) { toast(e.message); }
 }
 
 /* ---------- data / maps ---------- */
