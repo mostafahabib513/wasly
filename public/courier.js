@@ -100,6 +100,10 @@ function render(){
       <div class="tiny muted" style="margin-top:3px">${esc(t.area||'')} · ${money(t.total)} · ${t.payment==='electronic'?'دفع إلكتروني':'كاش'}</div></div></div>
       <button class="btn btn-primary btn-sm" data-claim="${t.id}">موافق</button></div>
     <div class="small muted" style="margin-top:8px">${esc(t.address||'')}</div>
+    ${t.has_addr_voice?`<div style="margin-top:8px;background:var(--surface-2);border-radius:14px;padding:10px">
+      <div class="tiny" style="font-weight:600;margin-bottom:6px">📍 العنوان بالصوت</div>
+      <audio controls preload="none" src="/api/orders/${t.id}/addr/audio" style="width:100%"></audio>
+    </div>`:''}
     ${t.has_voice?`<div style="margin-top:10px;background:var(--surface-2);border-radius:14px;padding:10px">
       <div class="tiny" style="font-weight:600;margin-bottom:6px">🎤 طلب بالصوت</div>
       ${t.voice_summary?`<div class="small" style="margin-bottom:6px">${esc(t.voice_summary)}</div>`:''}
@@ -114,6 +118,10 @@ function render(){
       <div class="tiny muted" style="margin-top:3px">${esc(t.address)}</div></div></div><div class="tag">${LABEL[t.status]||t.status}</div></div>
     ${t.items.length?`<div class="ordthumbs">${t.items.slice(0,5).map(i=>`<img src="${i.img||''}" alt="${esc(i.name)}">`).join('')}${t.items.length>5?`<span class="more">+${num(t.items.length-5)}</span>`:''}</div>`:''}
     <div class="small" style="margin:8px 0">${t.items.map(i=>esc(i.name)+' ('+num(i.qty)+')').join(' · ')}</div>
+    ${t.has_addr_voice?`<div style="margin:8px 0;background:var(--surface-2);border-radius:14px;padding:10px">
+      <div class="tiny" style="font-weight:600;margin-bottom:6px">📍 العنوان بالصوت</div>
+      <audio controls preload="none" src="/api/orders/${t.id}/addr/audio" style="width:100%"></audio>
+    </div>`:''}
     ${t.has_voice?`<div style="margin:8px 0;background:var(--surface-2);border-radius:14px;padding:10px">
       <div class="tiny" style="font-weight:600;margin-bottom:6px">🎤 طلب بالصوت</div>
       ${t.voice_summary?`<div class="small" style="margin-bottom:6px">${esc(t.voice_summary)}</div>`:''}
