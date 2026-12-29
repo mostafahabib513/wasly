@@ -342,6 +342,87 @@ const hiddenIds = (me) => {
   const b = db.prepare('SELECT blocker_id id FROM blocks WHERE blocked_id=?').all(me).map((r) => r.id);
   return new Set([...a, ...b]);
 };
+// ----- stories: 24h photos and text, seen by anyone, deleted by the owner -----
+db.exec(`CREATE TABLE IF NOT EXISTS stories (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, kind TEXT DEFAULT 'text', media TEXT DEFAULT '', text TEXT DEFAULT '', bg TEXT DEFAULT 'a', created_at INTEGER, expires_at INTEGER);
+CREATE TABLE IF NOT EXISTS story_views (story_id INTEGER NOT NULL, viewer_id INTEGER NOT NULL, created_at INTEGER, PRIMARY KEY (story_id, viewer_id))`);
+const STORY_TTL = 24 * 60 * 60 * 1000;
+function purgeStories() {
+  const dead = db.prepare('SELECT id FROM stories WHERE expires_at < ?').all(now()).map((r) => r.id);
+  for (const id of dead) {
+    db.prepare('DELETE FROM story_views WHERE story_id=?').run(id);
+    db.prepare('DELETE FROM stories WHERE id=?').run(id);
+  }
+  return dead.length;
+}
+setInterval(() => { try { purgeStories(); } catch (e) {} }, 10 * 60 * 1000);
+function storyView(s, me) {
+  return {
+    id: s.id, kind: s.kind, media: s.media, text: s.text, bg: s.bg, created_at: s.created_at,
+    left_ms: Math.max(0, s.expires_at - now()), mine: s.user_id === me,
+    seen: !!db.prepare('SELECT 1 x FROM story_views WHERE story_id=? AND viewer_id=?').get(s.id, me),
+  };
+}
+app.get('/api/stories', (req, res) => {
+  if (!need(req, res)) return;
+  purgeStories();
+  const hide = hiddenIds(req.user.id);
+  const rows = db.prepare('SELECT * FROM stories WHERE expires_at > ? ORDER BY created_at ASC').all(now()).filter((s) => !hide.has(s.user_id));
+  const groups = [];
+  const byUser = new Map();
+  for (const s of rows) {
+    if (!byUser.has(s.user_id)) { const g = { user: postAuthor(s.user_id), items: [] }; byUser.set(s.user_id, g); groups.push(g); }
+    byUser.get(s.user_id).items.push(storyView(s, req.user.id));
+  }
+  groups.forEach((g) => { g.unseen = g.items.some((i) => !i.seen && !i.mine); g.count = g.items.length; });
+  groups.sort((a, b) => (b.unseen ? 1 : 0) - (a.unseen ? 1 : 0) || b.items[b.items.length - 1].created_at - a.items[a.items.length - 1].created_at);
+  res.json({ groups, mine_count: rows.filter((s) => s.user_id === req.user.id).length });
+});
+app.post('/api/stories', (req, res) => {
+  if (!need(req, res)) return;
+  const b = req.body || {};
+  const kind = b.kind === 'photo' ? 'photo' : 'text';
+  const media = String(b.media || '');
+  const text = noPhone(String(b.text || '').trim()).slice(0, 140);
+  const bg = /^[a-e]$/.test(String(b.bg || '')) ? String(b.bg) : 'a';
+  if (kind === 'photo' && !/^data:image\/(jpeg|png|webp);base64,/.test(media)) return res.status(400).json({ error: 'الصورة مش مقروءة' });
+  if (kind === 'photo' && media.length > 1400000) return res.status(400).json({ error: 'الصورة كبيرة — جرّب صورة أصغر' });
+  if (kind === 'text' && !text) return res.status(400).json({ error: 'اكتب حاجة في الستوري' });
+  const n = db.prepare('SELECT COUNT(*) c FROM stories WHERE user_id=? AND expires_at > ?').get(req.user.id, now()).c;
+  if (n >= 10) return res.status(429).json({ error: 'عندك ١٠ ستوريهات — استنى واحدة تخلص' });
+  const t = now();
+  const r = db.prepare('INSERT INTO stories (user_id, kind, media, text, bg, created_at, expires_at) VALUES (?,?,?,?,?,?,?)')
+    .run(req.user.id, kind, kind === 'photo' ? media : '', text, bg, t, t + STORY_TTL);
+  res.json({ ok: true, story: storyView(db.prepare('SELECT * FROM stories WHERE id=?').get(Number(r.lastInsertRowid)), req.user.id) });
+});
+app.post('/api/stories/:id/view', (req, res) => {
+  if (!need(req, res)) return;
+  const s = db.prepare('SELECT * FROM stories WHERE id=?').get(Number(req.params.id));
+  if (!s || s.expires_at < now()) return res.status(404).json({ error: 'الستوري مش موجود' });
+  db.prepare('INSERT OR IGNORE INTO story_views (story_id, viewer_id, created_at) VALUES (?,?,?)').run(s.id, req.user.id, now());
+  res.json({ ok: true, views: db.prepare('SELECT COUNT(*) c FROM story_views WHERE story_id=?').get(s.id).c });
+});
+app.get('/api/stories/mine', (req, res) => {
+  if (!need(req, res)) return;
+  purgeStories();
+  const rows = db.prepare('SELECT * FROM stories WHERE user_id=? AND expires_at > ? ORDER BY created_at DESC').all(req.user.id, now());
+  const stories = rows.map((s) => ({
+    ...storyView(s, req.user.id),
+    views: db.prepare('SELECT COUNT(*) c FROM story_views WHERE story_id=?').get(s.id).c,
+    viewers: db.prepare('SELECT viewer_id, created_at FROM story_views WHERE story_id=? ORDER BY created_at DESC LIMIT 30').all(s.id)
+      .map((v) => ({ ...postAuthor(v.viewer_id), at: v.created_at })),
+  }));
+  res.json({ stories });
+});
+app.post('/api/stories/:id/delete', (req, res) => {
+  if (!need(req, res)) return;
+  const s = db.prepare('SELECT * FROM stories WHERE id=?').get(Number(req.params.id));
+  if (!s) return res.status(404).json({ error: 'الستوري مش موجود' });
+  if (s.user_id !== req.user.id && req.user.role !== 'admin') return res.status(403).json({ error: 'مش مسموح' });
+  db.prepare('DELETE FROM story_views WHERE story_id=?').run(s.id);
+  db.prepare('DELETE FROM stories WHERE id=?').run(s.id);
+  res.json({ ok: true });
+});
+
 app.get('/api/posts', (req, res) => {
   if (!need(req, res)) return;
   purgePosts();
