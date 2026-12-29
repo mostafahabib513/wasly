@@ -1077,6 +1077,77 @@ function ownerShopId(req) {
   if (req.user.role === 'admin') return Number(req.query.shopId || (req.body && req.body.shopId) || 0) || null;
   return req.user.shop_id ? Number(req.user.shop_id) : null;
 }
+// ----- owner menu: photograph the menu, review the items, publish -----
+db.exec("CREATE TABLE IF NOT EXISTS menu_drafts (id INTEGER PRIMARY KEY AUTOINCREMENT, shop_id INTEGER NOT NULL, owner_id INTEGER, img TEXT DEFAULT '', items TEXT DEFAULT '[]', status TEXT DEFAULT 'draft', created_at INTEGER, updated_at INTEGER, published_at INTEGER)");
+function draftView(d) {
+  let items = [];
+  try { items = JSON.parse(d.items || '[]'); } catch (e) { items = []; }
+  const shop = db.prepare('SELECT id, name, img FROM shops WHERE id=?').get(d.shop_id);
+  return {
+    id: d.id, shop_id: d.shop_id, shop_name: shop ? shop.name : '', shop_img: shop ? shop.img : '',
+    img: d.img, items, status: d.status, created_at: d.created_at, updated_at: d.updated_at, count: items.length,
+  };
+}
+const cleanDraftItems = (list) => (Array.isArray(list) ? list : []).map((it) => ({
+  name: String(it.name || '').trim().slice(0, 60),
+  price: Math.max(0, Math.round((Number(it.price) || 0) * 10) / 10),
+  unit: String(it.unit || '').slice(0, 20),
+})).filter((it) => it.name);
+
+app.get('/api/owner/menu', (req, res) => {
+  if (!need(req, res, ['owner', 'admin'])) return;
+  const shopId = ownerShopId(req);
+  if (!shopId) return res.status(400).json({ error: 'الحساب ده مش مربوط بمحل' });
+  const draft = db.prepare("SELECT * FROM menu_drafts WHERE shop_id=? AND status='draft' ORDER BY id DESC LIMIT 1").get(shopId);
+  const items = db.prepare('SELECT id, name, price, unit, available FROM items WHERE shop_id=? ORDER BY sort LIMIT 400').all(shopId);
+  res.json({ draft: draft ? draftView(draft) : null, items, shop: db.prepare('SELECT id, name, img FROM shops WHERE id=?').get(shopId) });
+});
+app.post('/api/owner/menu/draft', (req, res) => {
+  if (!need(req, res, ['owner', 'admin'])) return;
+  const shopId = ownerShopId(req);
+  if (!shopId) return res.status(400).json({ error: 'الحساب ده مش مربوط بمحل' });
+  const b = req.body || {};
+  const img = String(b.img || '');
+  if (img && !/^data:image\/(jpeg|png|webp);base64,/.test(img)) return res.status(400).json({ error: 'الصورة مش مقروءة' });
+  if (img.length > 2500000) return res.status(400).json({ error: 'الصورة كبيرة — صوّرها أوضح وأصغر' });
+  const items = Array.isArray(b.items) ? cleanDraftItems(b.items) : null;
+  const t = now();
+  let d = db.prepare("SELECT * FROM menu_drafts WHERE shop_id=? AND status='draft' ORDER BY id DESC LIMIT 1").get(shopId);
+  if (!d) {
+    const r = db.prepare('INSERT INTO menu_drafts (shop_id, owner_id, img, items, status, created_at, updated_at) VALUES (?,?,?,?,?,?,?)')
+      .run(shopId, req.user.id, img, JSON.stringify(items || []), 'draft', t, t);
+    d = db.prepare('SELECT * FROM menu_drafts WHERE id=?').get(Number(r.lastInsertRowid));
+  } else {
+    db.prepare('UPDATE menu_drafts SET img=?, items=?, updated_at=? WHERE id=?')
+      .run(img || d.img, items ? JSON.stringify(items) : d.items, t, d.id);
+    d = db.prepare('SELECT * FROM menu_drafts WHERE id=?').get(d.id);
+  }
+  res.json({ ok: true, draft: draftView(d) });
+});
+app.post('/api/owner/menu/publish', (req, res) => {
+  if (!need(req, res, ['owner', 'admin'])) return;
+  const shopId = ownerShopId(req);
+  if (!shopId) return res.status(400).json({ error: 'الحساب ده مش مربوط بمحل' });
+  const d = db.prepare("SELECT * FROM menu_drafts WHERE shop_id=? AND status='draft' ORDER BY id DESC LIMIT 1").get(shopId);
+  if (!d) return res.status(400).json({ error: 'مفيش منيو مستني مراجعة' });
+  let items = [];
+  try { items = JSON.parse(d.items || '[]'); } catch (e) { items = []; }
+  items = cleanDraftItems(items);
+  if (!items.length) return res.status(400).json({ error: 'ضيف صنف واحد على الأقل' });
+  const mode = (req.body || {}).mode === 'append' ? 'append' : 'replace';
+  const baseSort = mode === 'append' ? db.prepare('SELECT COALESCE(MAX(sort),0) m FROM items WHERE shop_id=?').get(shopId).m : 0;
+  if (mode === 'replace') db.prepare('DELETE FROM items WHERE shop_id=?').run(shopId);
+  const ins = db.prepare('INSERT INTO items (shop_id, name, price, unit, available, sort, options, img) VALUES (?,?,?,?,1,?,?,?)');
+  items.forEach((it, i) => ins.run(shopId, it.name, Number(it.price) || 0, it.unit || '', baseSort + i, '', ''));
+  db.prepare("UPDATE menu_drafts SET status='published', published_at=?, updated_at=? WHERE id=?").run(now(), now(), d.id);
+  res.json({ ok: true, added: items.length, mode, price_on_request: items.filter((i) => !i.price).length });
+});
+app.get('/api/admin/menu-drafts', (req, res) => {
+  if (!need(req, res, ['admin'])) return;
+  const rows = db.prepare("SELECT * FROM menu_drafts WHERE status='draft' ORDER BY updated_at DESC LIMIT 40").all();
+  res.json({ drafts: rows.map(draftView) });
+});
+
 app.get('/api/owner/summary', (req, res) => {
   if (!need(req, res, ['owner', 'admin'])) return;
   const shopId = ownerShopId(req);
@@ -1270,7 +1341,8 @@ app.get('/api/admin/summary', (req, res) => {
     total: round2(db.prepare('SELECT COALESCE(SUM(wallet),0) s FROM users').get().s),
     codes_unused: db.prepare('SELECT COUNT(*) c FROM recharge_codes WHERE used_by IS NULL').get().c,
   };
-  res.json({ orders: orders.map(o => orderView(o, true, req.user)), couriers, stats, customers, requests, owners, wallet });
+  const menuDrafts = db.prepare("SELECT * FROM menu_drafts WHERE status='draft' ORDER BY updated_at DESC LIMIT 20").all().map(draftView);
+  res.json({ orders: orders.map(o => orderView(o, true, req.user)), couriers, stats, customers, requests, owners, wallet, menu_drafts: menuDrafts });
 });
 
 app.post('/api/admin/orders', (req, res) => {
