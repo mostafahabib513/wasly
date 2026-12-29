@@ -2223,7 +2223,6 @@ function storyStrip() {
         <span style="display:block;width:100%;height:100%;border-radius:50%;padding:2px;background:var(--bg);display:grid;place-items:center;color:var(--muted)">${mineG ? avatarHTML(S.me, '') : icon('plus', 20)}</span>
         ${mineG ? '' : `<span style="position:absolute;right:-2px;bottom:-2px;width:22px;height:22px;border-radius:50%;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;border:2px solid var(--bg)">${icon('plus', 12)}</span>`}
       </span>
-      <span class="tiny" style="max-width:66px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">ستوريتك</span>
     </button>
     ${groups.filter((g) => !S.me || g.user.id !== S.me.id).map((g) => `<button data-act="story-open" data-u="${g.user.id}" style="border:0;background:none;padding:0;display:flex;flex-direction:column;align-items:center;gap:6px;width:70px;flex:none">
       <span style="width:62px;height:62px;border-radius:50%;padding:2.5px;display:block;background:${g.unseen ? 'linear-gradient(135deg,var(--accent),#8a6510)' : 'var(--line)'}">
