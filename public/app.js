@@ -471,6 +471,13 @@ function viewHome() {
       <span class="qa-t"><b>اكتب طلبك</b><span>مش لاقي حاجة؟ اكتبها وإحنا نجيبهالك</span></span>
     </button>
   </div>
+  <div class="card" style="border-color:var(--accent)">
+    <div class="row"><div style="display:flex;align-items:center;gap:10px">
+      <div style="width:42px;height:42px;border-radius:14px;background:var(--brand);color:var(--brand-ink);display:grid;place-items:center">${icon('mic', 20)}</div>
+      <div><div style="font-weight:700">اطلب بصوتك</div><div class="tiny muted" style="margin-top:2px">سجّل طلبك بالكلام — السائق يسمعه ويبعتلك السعر</div></div>
+    </div></div>
+    <button class="btn btn-primary" style="margin-top:12px" data-act="voice-open">${icon('mic', 17)} ابدأ التسجيل</button>
+  </div>
   <div class="sec-title"><h3>الأقسام</h3><a data-go="#/sections">كل الأقسام ${icon('chev', 13)}</a></div>
   <div class="grid">
     ${c.sections.slice(0, 8).map((s) => `<div class="tile" style="--sec:${secHue(s.icon)}" data-go="#/section/${s.id}">
@@ -1558,6 +1565,10 @@ async function handleAct(act, d, e) {
       return;
     }
     if (act === 'set-theme') { setTheme(d.t); return; }
+    if (act === 'voice-open') { openVoiceSheet(); return; }
+    if (act === 'voice-rec') { toggleVoiceRec(); return; }
+    if (act === 'voice-send') { await sendVoiceOrder(); return; }
+    if (act === 'voice-close') { closeVoiceSheet(); return; }
     if (act === 'chat') { openOrderChat(d.id); return; }
     if (act === 'chat-send') { await sendOrderChat(); return; }
     if (act === 'chat-close') { const sh = $('#chat-sheet'); if (sh) sh.remove(); if (window.__chatTimer) clearInterval(window.__chatTimer); return; }
@@ -1580,6 +1591,88 @@ async function handleAct(act, d, e) {
       return;
     }
   } catch (err) { toast(err.message || 'حصل خطأ'); }
+}
+
+/* ---------- order by voice ---------- */
+let VREC = null, VCHUNKS = [], VTIMER = null, VSEC = 0, VBLOB = null;
+function openVoiceSheet() {
+  document.getElementById('voice-sheet')?.remove();
+  const w = document.createElement('div');
+  w.id = 'voice-sheet';
+  w.className = 'sheet-wrap';
+  w.innerHTML = `<div class="sheet" style="max-height:86vh;overflow:auto">
+    <div class="row" style="margin-bottom:10px"><h4 style="margin:0">${icon('mic', 17)} اطلب بصوتك</h4>
+      <button class="icon-btn" data-act="voice-close">${icon('close', 16)}</button></div>
+    <div class="small muted" style="margin-bottom:12px">اضغط وسجّل طلبك بالكلام (لحد ٦٠ ثانية). السائق بيسمع التسجيل ويبعتلك السعر النهائي، وتوافق عليه قبل ما يشتري.</div>
+    <button class="btn btn-primary" id="vrec" data-act="voice-rec">${icon('mic', 17)} <span id="vrec-lbl">ابدأ التسجيل</span></button>
+    <div class="tiny muted" id="vtime" style="text-align:center;margin-top:8px">٠ / ٦٠ ثانية</div>
+    <audio id="vaudio" controls style="width:100%;margin-top:10px;display:none"></audio>
+    <div class="field" style="margin-top:14px"><label>ملخص الأصناف (اختياري — بيساعد السائق)</label>
+      <textarea class="input" id="vsum" rows="2" maxlength="300" placeholder="مثال: ٢ كشري وكبدة من عند عم أحمد"></textarea></div>
+    <div class="field"><label>المنطقة</label>
+      <select class="input" id="varea">${(S.areas || []).map((a) => `<option value="${esc(a.name)}" ${a.name === S.area ? 'selected' : ''}>${esc(a.name)} — ${money(a.price)} إجمالي</option>`).join('')}</select></div>
+    <div class="field"><label>العنوان بالتفصيل</label><input class="input" id="vaddr" value="${esc(S.me?.address || '')}" placeholder="الشارع، العمارة، الدور"></div>
+    <div class="field"><label>طريقة الدفع</label>
+      <div class="seg payseg" style="margin:0">
+        <button class="${(S.pay || 'cash') === 'cash' ? 'on' : ''}" data-act="pay" data-v="cash">${icon('bag', 16)} كاش</button>
+        <button class="${(S.pay || 'cash') === 'electronic' ? 'on' : ''}" data-act="pay" data-v="electronic">${icon('card', 16)} دفع إلكتروني</button>
+      </div></div>
+    <button class="btn btn-primary" style="margin-top:6px" data-act="voice-send" id="vsend" disabled>ابعت الطلب للسائقين</button>
+  </div>`;
+  document.body.appendChild(w);
+}
+function closeVoiceSheet() {
+  if (VREC && VREC.state === 'recording') { try { VREC.stop(); } catch (e) {} }
+  if (VTIMER) clearInterval(VTIMER);
+  document.getElementById('voice-sheet')?.remove();
+  VREC = null; VCHUNKS = []; VBLOB = null; VSEC = 0;
+}
+async function toggleVoiceRec() {
+  const lbl = document.getElementById('vrec-lbl');
+  if (VREC && VREC.state === 'recording') { VREC.stop(); return; }
+  if (!navigator.mediaDevices || !window.MediaRecorder) { toast('التسجيل مش مدعوم على المتصفح ده'); return; }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    VCHUNKS = []; VSEC = 0;
+    VREC = new MediaRecorder(stream);
+    VREC.ondataavailable = (e) => { if (e.data && e.data.size) VCHUNKS.push(e.data); };
+    VREC.onstop = () => {
+      stream.getTracks().forEach((t) => t.stop());
+      if (VTIMER) clearInterval(VTIMER);
+      VBLOB = new Blob(VCHUNKS, { type: VREC.mimeType || 'audio/webm' });
+      const a = document.getElementById('vaudio');
+      if (a) { a.src = URL.createObjectURL(VBLOB); a.style.display = 'block'; }
+      if (lbl) lbl.textContent = 'سجّل تاني';
+      const send = document.getElementById('vsend');
+      if (send) send.disabled = false;
+      const vt = document.getElementById('vtime');
+      if (vt) vt.textContent = 'التسجيل جاهز · ' + num(VSEC) + ' ثانية';
+    };
+    VREC.start();
+    if (lbl) lbl.textContent = 'وقّف التسجيل';
+    VTIMER = setInterval(() => {
+      VSEC += 1;
+      const vt = document.getElementById('vtime');
+      if (vt) vt.textContent = num(VSEC) + ' / ٦٠ ثانية';
+      if (VSEC >= 60) { try { VREC.stop(); } catch (e) {} }
+    }, 1000);
+  } catch (e) { toast('محتاج إذن المايك عشان تسجل'); }
+}
+async function sendVoiceOrder() {
+  if (!VBLOB) return toast('سجّل طلبك الأول');
+  const area = document.getElementById('varea')?.value || S.area;
+  const address = (document.getElementById('vaddr')?.value || '').trim();
+  const summary = (document.getElementById('vsum')?.value || '').trim();
+  if (address.length < 6) return toast('اكتب العنوان بالتفصيل');
+  const btn = document.getElementById('vsend');
+  if (btn) { btn.disabled = true; btn.textContent = 'بيبعت…'; }
+  try {
+    const dataUrl = await new Promise((resolve) => { const fr = new FileReader(); fr.onload = () => resolve(fr.result); fr.readAsDataURL(VBLOB); });
+    const r = await api('/api/orders/voice', { method: 'POST', body: { audio: dataUrl, mime: VBLOB.type, secs: VSEC, summary, address, area, payment: S.pay || 'cash' } });
+    closeVoiceSheet();
+    go('#/order/' + r.order.id);
+    toast('طلبك بالصوت وصل للسائقين');
+  } catch (e) { toast(e.message); if (btn) { btn.disabled = false; btn.textContent = 'ابعت الطلب للسائقين'; } }
 }
 
 /* ---------- order chat ---------- */
