@@ -43,6 +43,7 @@ try { db.exec('ALTER TABLE orders ADD COLUMN addr_audio TEXT'); } catch (e) {}
 try { db.exec('ALTER TABLE orders ADD COLUMN addr_mime TEXT'); } catch (e) {}
 try { db.exec('ALTER TABLE order_items ADD COLUMN note TEXT'); } catch (e) {}
 try { db.exec('ALTER TABLE order_items ADD COLUMN shop_id INTEGER'); } catch (e) {}
+try { db.exec("ALTER TABLE items ADD COLUMN category TEXT DEFAULT ''"); } catch (e) {}
 try { db.exec('ALTER TABLE orders ADD COLUMN multi_fee REAL DEFAULT 0'); } catch (e) {}
 try { db.exec('ALTER TABLE orders ADD COLUMN shops_count INTEGER DEFAULT 1'); } catch (e) {}
 try { db.exec('ALTER TABLE orders ADD COLUMN area TEXT'); } catch (e) {}
@@ -536,8 +537,21 @@ const CAT_RULES = [
   ['دوا', ['دوا', 'دواء', 'أقراص', 'شراب', 'فيتامين', 'كمامة', 'شاش']],
   ['أدوات منزلية', ['حلة', 'طاسة', 'كوب', 'طبق', 'معلقة', 'مقص', 'سكينة']],
 ];
-function catOf(name) {
+const RESTAURANT_SECTIONS = ['مطاعم', 'قسم المشويات', 'قسم الفطار', 'قسم الفطير', 'قسم الحلويات'];
+function catOf(name, section) {
   const n = String(name || '');
+  if (section === 'مطاعم') {
+    if (n.includes('بيتزا')) return 'بيتزا';
+    if (n.includes('صاروخ')) return 'صاروخ';
+    if (n.includes('فطير') || n.includes('فطيرة')) return 'فطير';
+    if (n.includes('كريب')) return 'كريب';
+    if (n.includes('حواوشي')) return 'حواوشي';
+    if (n.includes('مكرونة')) return 'مكرونة';
+    if (n.includes('بطاطس')) return 'بطاطس';
+    if (n.includes('شيك') || n.includes('عصير') || n.includes('قهوة') || n.includes('مشروب')) return 'مشروبات';
+    if (n.includes('حلو') || n.includes('نوتيلا') || n.includes('وافل') || n.includes('بان كيك') || n.includes('تشيز')) return 'حلويات';
+    return 'المنيو';
+  }
   for (const [cat, keys] of CAT_RULES) if (keys.some((k) => n.includes(k))) return cat;
   return 'أصناف تانية';
 }
@@ -569,7 +583,7 @@ app.get('/api/areas', (req, res) => {
 app.get('/api/shops/:id', (req, res) => {
   const shop = db.prepare('SELECT s.*, sec.name section_name, sec.icon FROM shops s JOIN sections sec ON sec.id=s.section_id WHERE s.id=?').get(Number(req.params.id));
   if (!shop) return res.status(404).json({ error: 'المحل مش موجود' });
-  const items = db.prepare('SELECT * FROM items WHERE shop_id=? AND available=1 ORDER BY sort').all(shop.id).map((it) => ({ ...it, cat: it.category || catOf(it.name) }));
+  const items = db.prepare('SELECT * FROM items WHERE shop_id=? AND available=1 ORDER BY sort').all(shop.id).map((it) => ({ ...it, cat: it.category || catOf(it.name, shop.section_name) }));
   res.json({ shop, items });
 });
 
@@ -1006,6 +1020,7 @@ const cleanDraftItems = (list) => (Array.isArray(list) ? list : []).map((it) => 
   name: String(it.name || '').trim().slice(0, 60),
   price: Math.max(0, Math.round((Number(it.price) || 0) * 10) / 10),
   unit: String(it.unit || '').slice(0, 20),
+  cat: String(it.cat || '').trim().slice(0, 40),
 })).filter((it) => it.name);
 
 app.get('/api/owner/menu', (req, res) => {
@@ -1051,8 +1066,8 @@ app.post('/api/owner/menu/publish', (req, res) => {
   const mode = (req.body || {}).mode === 'append' ? 'append' : 'replace';
   const baseSort = mode === 'append' ? db.prepare('SELECT COALESCE(MAX(sort),0) m FROM items WHERE shop_id=?').get(shopId).m : 0;
   if (mode === 'replace') db.prepare('DELETE FROM items WHERE shop_id=?').run(shopId);
-  const ins = db.prepare('INSERT INTO items (shop_id, name, price, unit, available, sort, options, img) VALUES (?,?,?,?,1,?,?,?)');
-  items.forEach((it, i) => ins.run(shopId, it.name, Number(it.price) || 0, it.unit || '', baseSort + i, '', ''));
+  const ins = db.prepare('INSERT INTO items (shop_id, name, price, unit, available, sort, options, img, category) VALUES (?,?,?,?,1,?,?,?,?)');
+  items.forEach((it, i) => ins.run(shopId, it.name, Number(it.price) || 0, it.unit || '', baseSort + i, '', imgFor(it.name), it.cat || ''));
   db.prepare("UPDATE menu_drafts SET status='published', published_at=?, updated_at=? WHERE id=?").run(now(), now(), d.id);
   res.json({ ok: true, added: items.length, mode, price_on_request: items.filter((i) => !i.price).length });
 });
@@ -1224,6 +1239,37 @@ app.get('/api/orders/:id/voice', (req, res) => {
   if (!o.voice_audio) return res.status(404).json({ error: 'مفيش فويس على الطلب ده' });
   res.json({ audio: o.voice_audio, mime: o.voice_mime || 'audio/webm', summary: o.voice_summary || '' });
 });
+
+// ----- صور الأصناف: مطابقة كلمة في اسم الصنف على صورة موجودة في /img -----
+const IMG_RULES = [
+  ['بيتزا', 'meatpie'], ['فطير', 'flatbread'], ['مشلتت', 'flatbread'], ['فينو', 'bread'], ['توست', 'bread'], ['عيش', 'bread'], ['خبز', 'bread'],
+  ['سجق', 'sausage'], ['بسطرمة', 'pastirma'], ['بيض', 'eggs'], ['اومليت', 'eggs'], ['أومليت', 'eggs'],
+  ['تونة', 'fish'], ['سمك', 'fish'], ['جمبري', 'shrimp'], ['بوري', 'fish'], ['بلطي', 'fish'],
+  ['فراخ', 'chicken'], ['دجاج', 'chicken'], ['شيش', 'roastchicken'], ['شاورما', 'chicken'],
+  ['لحمة', 'beef'], ['لحم', 'beef'], ['بفتيك', 'beef'], ['كفتة', 'kofta'], ['كبدة', 'liver'], ['ممبار', 'sausage'], ['حمام', 'pigeon'], ['بط', 'duck'], ['ضاني', 'lambshops'], ['ريش', 'lambshops'],
+  ['برجر', 'mince'], ['مفروم', 'mince'], ['سوسيس', 'sausage'], ['هوت دوج', 'sausage'],
+  ['بطاطس', 'fries'], ['شيبسي', 'chips'], ['فينجر', 'fries'],
+  ['جبنة', 'cheese'], ['جبن', 'cheese'], ['مش', 'cheese'], ['رومي', 'cheese'],
+  ['كشري', 'rice'], ['رز', 'rice'], ['أرز', 'rice'], ['مكرونة', 'pasta'], ['باستا', 'pasta'], ['نودلز', 'pasta'], ['اسباجتي', 'pasta'],
+  ['ملوخية', 'molokhia'], ['بامية', 'okra'], ['بسلة', 'peas'], ['سلطة', 'salad'], ['طحينة', 'tahini'], ['بابا غنوج', 'salad'],
+  ['فول', 'foul'], ['طعمية', 'falafel'], ['فلافل', 'falafel'], ['شكشوكة', 'shakshuka'],
+  ['عصير', 'juice'], ['مياه', 'water'], ['ماء', 'water'], ['شاي', 'tea'], ['قهوة', 'coffee'], ['نسكافيه', 'coffee'],
+  ['بيبسي', 'soda'], ['كولا', 'soda'], ['غازية', 'soda'], ['سفن', 'soda'],
+  ['كنافة', 'kunafa'], ['بسبوسة', 'basbousa'], ['بسكوت', 'biscuit'], ['كيك', 'cheesepie'], ['تشيز', 'cheesepie'], ['دونات', 'donuts'], ['دوناتس', 'donuts'],
+  ['آيس', 'icecream'], ['ايس كريم', 'icecream'], ['شيكولاتة', 'chocolate'], ['شوكولاتة', 'chocolate'], ['حلاوة', 'halva'], ['قطايف', 'qatayef'], ['أم علي', 'ommali'], ['رز بلبن', 'ricepudding'], ['بقلاوة', 'baklava'],
+  ['مكسرات', 'nuts'], ['بندق', 'hazelnut'], ['فول سوداني', 'peanuts'], ['كاجو', 'cashew'], ['لب', 'seeds'], ['فشار', 'popcorn'], ['تمر', 'honey'],
+  ['زبدة', 'butter'], ['سمنة', 'ghee'], ['عسل', 'honey'], ['زيت', 'oil'], ['سكر', 'sugar'], ['دقيق', 'flour'], ['لبن', 'milk'], ['حليب', 'milk'], ['زبادي', 'milk'], ['قشطة', 'cream'],
+  ['طماطم', 'tomato'], ['خيار', 'cucumber'], ['ليمون', 'lemon'], ['بصل', 'onion'], ['تفاح', 'apple'], ['موز', 'banana'], ['فراولة', 'strawberry'], ['برتقال', 'orange'], ['ورق عنب', 'vineleaves'], ['محشي', 'vineleaves'],
+  ['مناديل', 'tissues'], ['صابون', 'soap'], ['منظف', 'detergent'], ['مطهر', 'disinfectant'], ['كلور', 'disinfectant'], ['شامبو', 'soap'],
+  ['دوا', 'pills'], ['أقراص', 'pills'], ['اقراص', 'pills'], ['كبسول', 'pills'], ['شراب', 'syrup'], ['فيتامين', 'vitamin'], ['مضاد', 'pills'], ['مرهم', 'cream'], ['بلاستر', 'bandage'], ['شاش', 'bandage'], ['كمامة', 'masks'], ['ترمومتر', 'thermometer'], ['نظارة', 'glasses'], ['عدسة', 'glasses'],
+  ['مفرش', 'sheets'], ['ملاءة', 'sheets'], ['بطانية', 'blanket'], ['مخدة', 'pillow'], ['وسادة', 'pillow'], ['مرتبة', 'mattress'], ['ستارة', 'curtain'], ['سجادة', 'mattress'],
+  ['حلة', 'pot'], ['طاسة', 'pan'], ['كوب', 'cutlery'], ['طقم', 'cutlery'], ['سكينة', 'knife'], ['كيس', 'cutlery'], ['طبق', 'plate'], ['كاتيل', 'kettle'], ['غلاية', 'kettle'], ['كوباية', 'glasses'],
+];
+function imgFor(name) {
+  const n = String(name || '');
+  for (const [k, f] of IMG_RULES) if (n.includes(k)) return '/img/' + f + '.jpg';
+  return '';
+}
 
 // ----- شات الطلب بين العميل والسائق -----
 function chatAccess(o, u) {
