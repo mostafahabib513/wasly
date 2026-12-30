@@ -949,7 +949,7 @@ function viewOrder(id) {
   ${o.courier ? `<div class="card">
     <div class="row"><div style="display:flex;align-items:center;gap:12px">
       <img class="courier-photo" src="${o.courier.photo || ''}" alt="${esc(o.courier.name)}">
-      <div><div style="font-weight:600">${esc(o.courier.name)}</div><div class="small muted" style="margin-top:2px">مندوب وصلي · ${num(o.courier.rating || 4.8)} ★ · ${num(o.courier.trips || 128)} توصيل</div></div>
+      <div><div style="font-weight:600">${esc(o.courier.name)}</div><div class="small muted" style="margin-top:2px">مندوب وصلي · ${num(o.courier.rating || 4.8)} ★ · ${num(o.courier.trips || 128)} توصيل</div>${o.courier.phone?`<div class="small" style="margin-top:4px">📞 <a href="tel:${esc(o.courier.phone)}" dir="ltr" style="color:var(--brand);font-weight:700;text-decoration:none">${esc(o.courier.phone)}</a></div>`:''}</div>
     </div></div>
     <div class="row" style="margin-top:12px;gap:8px">
       <a class="btn btn-ghost btn-sm" style="flex:1" href="tel:${esc(o.courier.phone)}">${icon('phone', 16)} اتصل</a>

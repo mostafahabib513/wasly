@@ -83,8 +83,11 @@ function render(){
   <div class="card"><div class="row"><div><div style="font-weight:600">${S.online?'إنت متاح':'إنت أوفلاين'}</div>
     <div class="small muted" style="margin-top:3px">${S.online?'موقعك بيتحدث والطلبات بتوصلك':'شغّل «متاح» عشان توصلك طلبات'}</div></div></div></div>
   ${activeTask() ? `<div class="task-big">
-    <div class="row"><div><div class="tiny muted">الأوردر الشغال</div><div class="addr">${esc(activeTask().address)}</div></div>
+    <div class="row"><div><div class="tiny muted">الأوردر الشغال · طلب #${num(activeTask().no||'')}</div><div class="addr">${esc(activeTask().address)}</div></div>
       <div class="tag">${LABEL[activeTask().status]||activeTask().status}</div></div>
+    <div class="small" style="margin-top:8px">👤 ${esc(activeTask().customer_name||'العميل')}${activeTask().customer_phone?` · <a href="tel:${esc(activeTask().customer_phone)}" dir="ltr" style="color:var(--brand);font-weight:700;text-decoration:none">${esc(activeTask().customer_phone)}</a>`:''}</div>
+    ${activeTask().notes?`<div class="small muted" style="margin-top:6px">📝 ${esc(activeTask().notes)}</div>`:''}
+    ${activeTask().voice_summary?`<div class="small muted" style="margin-top:6px">🎤 ${esc(activeTask().voice_summary)}</div>`:''}
     ${activeTask().items.length?`<div class="ordthumbs">${activeTask().items.slice(0,5).map(i=>`<img src="${i.img||''}" alt="${esc(i.name)}">`).join('')}${activeTask().items.length>5?`<span class="more">+${num(activeTask().items.length-5)}</span>`:''}</div>`:''}
     <div id="cmap" style="margin-top:12px"></div>
     <div class="row" style="gap:8px">
@@ -102,6 +105,8 @@ function render(){
       <button class="btn btn-primary btn-sm" data-claim="${t.id}">موافق</button></div>
     ${t.items&&t.items.length?`<div class="small" style="margin-top:8px">${t.items.map(i=>esc(i.name)+' ×'+num(i.qty)+(i.price>0?' · '+money(i.price):'')).join(' · ')}</div>`:''}
     <div class="small muted" style="margin-top:6px">${esc(t.address||'')}</div>
+    ${t.notes?`<div class="small" style="margin-top:6px">📝 ${esc(t.notes)}</div>`:''}
+    ${(!t.items||!t.items.length)?`<div class="tiny" style="margin-top:8px;color:var(--accent);font-weight:700">طلب مكتوب/صوتي — من غير منيو</div>`:''}
     ${t.has_addr_voice?`<div style="margin-top:8px;background:var(--surface-2);border-radius:14px;padding:10px">
       <div class="tiny" style="font-weight:600;margin-bottom:6px">📍 العنوان بالصوت</div>
       <audio controls preload="none" src="/api/orders/${t.id}/addr/audio" style="width:100%"></audio>
