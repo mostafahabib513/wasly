@@ -32,6 +32,7 @@ try { db.exec('ALTER TABLE order_items ADD COLUMN img TEXT'); } catch (e) {}
 try { db.exec('ALTER TABLE users ADD COLUMN shop_id INTEGER'); } catch (e) {}
 try { db.exec('ALTER TABLE users ADD COLUMN photo TEXT'); } catch (e) {}
 try { db.exec('ALTER TABLE users ADD COLUMN must_set INTEGER DEFAULT 0'); } catch (e) {}
+try { db.exec('ALTER TABLE users ADD COLUMN demo INTEGER DEFAULT 0'); } catch (e) {}
 try { db.exec('ALTER TABLE orders ADD COLUMN quote_status TEXT'); } catch (e) {}
 try { db.exec('ALTER TABLE orders ADD COLUMN quote_total REAL'); } catch (e) {}
 try { db.exec('ALTER TABLE orders ADD COLUMN quote_lines TEXT'); } catch (e) {}
@@ -291,7 +292,8 @@ const loginHits = new Map();
 app.post('/api/auth/signup', (req, res) => {
   const { phone, password, name } = req.body || {};
   if (!/^01\d{9}$/.test(String(phone || ''))) return res.status(400).json({ error: 'اكتب رقم موبايل مصري صحيح' });
-  if (!password || String(password).length < 6) return res.status(400).json({ error: 'الباسورد 6 حروف على الأقل' });
+  const pwBad = passwordProblem(password, phone);
+  if (pwBad) return res.status(400).json({ error: pwBad });
   if (db.prepare('SELECT id FROM users WHERE phone=?').get(phone)) return res.status(409).json({ error: 'الرقم مسجل قبل كده' });
   const r = db.prepare('INSERT INTO users (phone, name, password_hash, role, created_at) VALUES (?,?,?,?,?)')
     .run(String(phone), name || 'عميل', hash(password), 'customer', now());
@@ -300,6 +302,19 @@ app.post('/api/auth/signup', (req, res) => {
   res.setHeader('Set-Cookie', `w_token=${token}; Path=/; Max-Age=31536000; SameSite=Lax`);
   res.json({ user: publicUser(db.prepare('SELECT * FROM users WHERE id=?').get(Number(r.lastInsertRowid))) });
 });
+
+
+// ----- سياسة الباسورد: 8 حروف على الأقل، ومش رقم الموبايل ولا باسورد شائع -----
+const WEAK_PW = new Set(['12345678','123456789','1234567890','22222222','11111111','00000000','password','pass1234','wasly123','qwerty123','admin123','12341234','87654321']);
+function passwordProblem(pw, phone) {
+  const v = String(pw || '');
+  if (v.length < 8) return 'الباسورد 8 حروف على الأقل';
+  if (v.length > 72) return 'الباسورد طويل أوي';
+  if (WEAK_PW.has(v.toLowerCase())) return 'الباسورد ده سهل جدًا — اختار حاجة تانية';
+  if (phone && v === String(phone)) return 'مينفعش الباسورد يكون رقم الموبايل نفسه';
+  if (/^(\d)\1{7,}$/.test(v)) return 'مينفعش الباسورد يكون رقم مكرر';
+  return null;
+}
 
 app.post('/api/auth/login', (req, res) => {
   const { phone, password } = req.body || {};
@@ -332,7 +347,8 @@ app.post('/api/auth/setpass', (req, res) => {
   const u = db.prepare('SELECT * FROM users WHERE phone=?').get(String(phone || '').trim());
   if (!u || !u.must_set) return res.status(400).json({ error: 'الحساب ده مش محتاج تحديد باسورد' });
   if (now() - Number(u.created_at || 0) > 7 * 24 * 60 * 60 * 1000) return res.status(400).json({ error: 'انتهت مدة تحديد الباسورد — اطلب من الإدارة مساعدة' });
-  if (!password || String(password).length < 6) return res.status(400).json({ error: 'الباسورد 6 حروف على الأقل' });
+  const pwBad = passwordProblem(password, phone);
+  if (pwBad) return res.status(400).json({ error: pwBad });
   db.prepare('UPDATE users SET password_hash=?, must_set=0 WHERE id=?').run(hash(String(password)), u.id);
   const token = crypto.randomBytes(24).toString('hex');
   db.prepare('INSERT INTO sessions (token, user_id, created_at) VALUES (?,?,?)').run(token, u.id, now());
@@ -1465,7 +1481,8 @@ app.post('/api/setup/admin', (req, res) => {
   if (adminCount() > 0) return res.status(409).json({ error: 'الإعداد خلص خلاص' });
   const { phone, password, name, address } = req.body || {};
   if (!/^01\d{9}$/.test(String(phone || ''))) return res.status(400).json({ error: 'اكتب رقم موبايل مصري صحيح' });
-  if (!password || String(password).length < 8) return res.status(400).json({ error: 'الباسورد 8 حروف على الأقل' });
+  const setupPwBad = passwordProblem(password, phone);
+  if (setupPwBad) return res.status(400).json({ error: setupPwBad });
   const r = db.prepare('INSERT INTO users (phone, name, password_hash, role, address, created_at) VALUES (?,?,?,?,?,?)')
     .run(String(phone), String(name || 'الإدارة'), hash(String(password)), 'admin', String(address || ''), now());
   addAdminPhone(String(phone));
@@ -1815,6 +1832,31 @@ app.post('/api/admin/role', (req, res) => {
   }
   db.prepare('UPDATE users SET role=?, shop_id=? WHERE id=?').run(String(role), sid, u.id);
   res.json({ ok: true, user_id: u.id, role, shop_id: sid });
+});
+
+app.post('/api/admin/demo/purge', (req, res) => {
+  if (!need(req, res, ['admin'])) return;
+  const rows = db.prepare('SELECT id FROM users WHERE demo=1').all();
+  const ids = rows.map((r) => r.id);
+  if (!ids.length) return res.json({ ok: true, removed: 0 });
+  const ph = ids.map(() => '?').join(',');
+  db.prepare('DELETE FROM order_items WHERE order_id IN (SELECT id FROM orders WHERE user_id IN (' + ph + '))').run(...ids);
+  db.prepare('DELETE FROM orders WHERE user_id IN (' + ph + ')').run(...ids);
+  db.prepare('DELETE FROM requests WHERE user_id IN (' + ph + ')').run(...ids);
+  db.prepare('DELETE FROM posts WHERE user_id IN (' + ph + ')').run(...ids);
+  db.prepare('DELETE FROM push_tokens WHERE user_id IN (' + ph + ')').run(...ids);
+  db.prepare('DELETE FROM sessions WHERE user_id IN (' + ph + ')').run(...ids);
+  db.prepare('DELETE FROM users WHERE id IN (' + ph + ')').run(...ids);
+  res.json({ ok: true, removed: ids.length });
+});
+app.post('/api/admin/demo/mark', (req, res) => {
+  if (!need(req, res, ['admin'])) return;
+  const phone = String((req.body || {}).phone || '').trim();
+  const flag = (req.body || {}).demo === false ? 0 : 1;
+  const u = db.prepare('SELECT id FROM users WHERE phone=?').get(phone);
+  if (!u) return res.status(404).json({ error: 'مفيش حساب بالرقم ده' });
+  db.prepare('UPDATE users SET demo=? WHERE id=?').run(flag, u.id);
+  res.json({ ok: true, user_id: u.id, demo: flag });
 });
 
 app.post('/api/admin/secure', (req, res) => {
