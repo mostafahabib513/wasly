@@ -33,7 +33,27 @@ function chime(){
     setTimeout(()=>{try{ac.close();}catch(e){}},1400);
   }catch(e){}
 }
+async function nativeNotify(o){
+  try{
+    const LN = window.Capacitor.Plugins.LocalNotifications; if(!LN) return;
+    let perm = await LN.checkPermissions();
+    if(perm.display!=='granted') perm = await LN.requestPermissions();
+    if(perm.display!=='granted') return;
+    try{ await LN.createChannel({id:'wasly-orders',name:'طلبات وصلي',description:'طلبات جديدة للمندوب',importance:5,visibility:1,vibration:true,sound:'default'}); }catch(e){}
+    await LN.schedule({notifications:[{
+      id: Math.floor(Date.now()/1000) % 2000000000,
+      title: 'وصلي · طلب جديد #' + num(o.no || ''),
+      body: (o.shop_name || '') + ' · ' + money(o.total) + (o.area ? ' · ' + o.area : ''),
+      channelId: 'wasly-orders',
+      sound: 'default',
+      vibration: true,
+      actionTypeId: '',
+      extra: { orderId: o.id }
+    }]});
+  }catch(e){}
+}
 function alertOrder(o){
+  if(NATIVE()) nativeNotify(o);
   chime();
   if('vibrate' in navigator) try{navigator.vibrate([180,90,180]);}catch(e){}
   if('Notification' in window && Notification.permission==='granted'){
