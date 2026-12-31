@@ -60,6 +60,25 @@ jobs:
           print('manifest permissions ensured')
           PY
 
+      - name: Wire Firebase Cloud Messaging
+        working-directory: android-app
+        run: |
+          cp google-services.json android/app/google-services.json
+          python3 - <<'PY'
+          import pathlib
+          b = pathlib.Path('android/build.gradle')
+          s = b.read_text(encoding='utf-8')
+          if 'com.google.gms:google-services' not in s:
+              s = s.replace('dependencies {', "dependencies {\n        classpath 'com.google.gms:google-services:4.4.2'", 1)
+              b.write_text(s, encoding='utf-8')
+          a = pathlib.Path('android/app/build.gradle')
+          t = a.read_text(encoding='utf-8')
+          if 'com.google.gms.google-services' not in t:
+              t = t.rstrip() + "\n\napply plugin: 'com.google.gms.google-services'\n"
+              a.write_text(t, encoding='utf-8')
+          print('firebase gradle wiring done')
+          PY
+
       - name: Sync web + plugins
         working-directory: android-app
         run: npx cap sync android
