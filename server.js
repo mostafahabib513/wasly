@@ -965,6 +965,21 @@ app.post('/api/toktok/:id/finish', (req, res) => {
 });
 
 // ----- courier -----
+db.exec("CREATE TABLE IF NOT EXISTS push_tokens (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, token TEXT NOT NULL UNIQUE, platform TEXT DEFAULT 'android', created_at INTEGER)");
+app.post('/api/push/token', (req, res) => {
+  if (!need(req, res)) return;
+  const token = String((req.body || {}).token || '').trim();
+  if (!token || token.length > 400) return res.status(400).json({ error: 'توكن غير صالح' });
+  db.prepare('INSERT INTO push_tokens (user_id, token, platform, created_at) VALUES (?,?,?,?) ON CONFLICT(token) DO UPDATE SET user_id=excluded.user_id, platform=excluded.platform')
+    .run(req.user.id, token, String((req.body || {}).platform || 'android').slice(0, 20), now());
+  res.json({ ok: true });
+});
+app.get('/api/push/tokens', (req, res) => {
+  if (!need(req, res, ['admin'])) return;
+  const rows = db.prepare('SELECT user_id, platform, created_at FROM push_tokens ORDER BY created_at DESC LIMIT 100').all();
+  res.json({ tokens: rows });
+});
+
 app.post('/api/courier/ping', (req, res) => {
   if (!need(req, res, ['courier', 'admin'])) return;
   const { lat, lng, online } = req.body || {};
