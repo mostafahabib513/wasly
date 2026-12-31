@@ -190,6 +190,48 @@ function notifyOrder(orderId) {
   if (o.courier_id) sseTo(o.courier_id, 'order:update', payload);
   sseRole('admin', 'order:update', payload);
 }
+
+// ----- FCM push (HTTP v1) — يعمل فقط لو FCM_SERVICE_ACCOUNT موجود في البيئة -----
+const FCM_SA = (() => { try { return JSON.parse(process.env.FCM_SERVICE_ACCOUNT || 'null'); } catch (e) { return null; } })();
+let FCM_CACHE = { token: null, exp: 0 };
+function b64url(x) { return Buffer.from(x).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+async function fcmAccessToken() {
+  if (!FCM_SA) return null;
+  if (FCM_CACHE.token && Date.now() < FCM_CACHE.exp - 60000) return FCM_CACHE.token;
+  const iat = Math.floor(Date.now() / 1000);
+  const header = b64url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
+  const claim = b64url(JSON.stringify({ iss: FCM_SA.client_email, scope: 'https://www.googleapis.com/auth/firebase.messaging', aud: FCM_SA.token_uri || 'https://oauth2.googleapis.com/token', iat, exp: iat + 3600 }));
+  const signer = crypto.createSign('RSA-SHA256');
+  signer.update(header + '.' + claim);
+  const sig = signer.sign(FCM_SA.private_key).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const body = new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: header + '.' + claim + '.' + sig });
+  const r = await fetch(FCM_SA.token_uri || 'https://oauth2.googleapis.com/token', { method: 'POST', body });
+  if (!r.ok) return null;
+  const d = await r.json();
+  FCM_CACHE = { token: d.access_token, exp: Date.now() + (d.expires_in || 3600) * 1000 };
+  return FCM_CACHE.token;
+}
+async function sendPush(userIds, title, body, data) {
+  try {
+    if (!FCM_SA) return { sent: 0, reason: 'no service account' };
+    const ids = (userIds && userIds.length) ? userIds : null;
+    const rows = ids
+      ? db.prepare('SELECT token FROM push_tokens WHERE user_id IN (' + ids.map(() => '?').join(',') + ')').all(...ids)
+      : db.prepare('SELECT token FROM push_tokens').all();
+    if (!rows.length) return { sent: 0, reason: 'no tokens' };
+    const at = await fcmAccessToken();
+    if (!at) return { sent: 0, reason: 'no access token' };
+    let sent = 0;
+    for (const row of rows) {
+      const msg = { message: { token: row.token, notification: { title, body }, data: Object.fromEntries(Object.entries(data || {}).map(([k, v]) => [k, String(v)])) } };
+      const r = await fetch('https://fcm.googleapis.com/v1/projects/' + FCM_SA.project_id + '/messages:send', { method: 'POST', headers: { Authorization: 'Bearer ' + at, 'Content-Type': 'application/json' }, body: JSON.stringify(msg) });
+      if (r.ok) sent++;
+      else if (r.status === 404 || r.status === 400) { try { db.prepare('DELETE FROM push_tokens WHERE token=?').run(row.token); } catch (e) {} }
+    }
+    return { sent };
+  } catch (e) { return { sent: 0, reason: String(e).slice(0, 80) }; }
+}
+
 function notifyNewOrder(orderId) {
   const o = db.prepare('SELECT * FROM orders WHERE id=?').get(Number(orderId));
   if (!o) return;
@@ -198,6 +240,9 @@ function notifyNewOrder(orderId) {
   sseRole('courier', 'order:new', payload);
   sseRole('admin', 'order:new', payload);
   sseTo(o.user_id, 'order:update', { id: o.id, status: o.status, no: o.daily_no });
+  const couriers = db.prepare("SELECT id FROM users WHERE role='courier'").all().map((x) => x.id);
+  const admins = db.prepare("SELECT id FROM users WHERE role='admin'").all().map((x) => x.id);
+  sendPush([...couriers, ...admins], 'وصلي · طلب جديد #' + (o.daily_no || ''), (payload.shop_name || '') + ' · ' + Math.round(o.total) + ' ج' + (o.area ? ' · ' + o.area : ''), { orderId: o.id, kind: 'order' });
 }
 
 // ----- daily order number: 1,2,3 ... resets at midnight (Cairo) -----
@@ -458,7 +503,9 @@ app.post('/api/posts', (req, res) => {
   const mine = db.prepare('SELECT COUNT(*) c FROM posts WHERE user_id=? AND created_at > ?').get(req.user.id, now() - 60 * 1000).c;
   if (mine >= 3) return res.status(429).json({ error: 'استنى شوية قبل ما تنشر تاني' });
   const r = db.prepare('INSERT INTO posts (user_id, body, img, created_at) VALUES (?,?,?,?)').run(req.user.id, body, img, now());
-  res.json({ post: postView(db.prepare('SELECT * FROM posts WHERE id=?').get(Number(r.lastInsertRowid)), req.user.id) });
+  const newPost = db.prepare('SELECT * FROM posts WHERE id=?').get(Number(r.lastInsertRowid));
+  try { const author = db.prepare('SELECT name FROM users WHERE id=?').get(req.user.id); sendPush(null, 'وصلي · منشور جديد', (author ? author.name + ': ' : '') + (body ? body.slice(0, 80) : 'صورة جديدة'), { postId: newPost.id, kind: 'post' }); } catch (e) {}
+  res.json({ post: postView(newPost, req.user.id) });
 });
 app.post('/api/posts/:id/react', (req, res) => {
   if (!need(req, res)) return;
