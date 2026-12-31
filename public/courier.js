@@ -61,6 +61,7 @@ function askNotify(){
   chime();
 }
 function activeTask(){return S.tasks.find(t=>['accepted','picked','on_way'].includes(t.status));}
+const rxOf=t=>(t.items||[]).find(i=>String(i.img||'').startsWith('data:image'));
 function icon(n,s){const p={phone:'<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.2-1.2a2 2 0 0 1 2.1-.5c.9.3 1.9.6 2.9.7a2 2 0 0 1 1.7 2Z"/>'}[n]||'';return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;}
 let CMAP=null;
 function drawTaskMap(t){
@@ -88,6 +89,7 @@ function render(){
     <div class="small" style="margin-top:8px">👤 ${esc(activeTask().customer_name||'العميل')}${activeTask().customer_phone?` · <a href="tel:${esc(activeTask().customer_phone)}" dir="ltr" style="color:var(--brand);font-weight:700;text-decoration:none">${esc(activeTask().customer_phone)}</a>`:''}</div>
     ${activeTask().notes?`<div class="small muted" style="margin-top:6px">📝 ${esc(activeTask().notes)}</div>`:''}
     ${activeTask().voice_summary?`<div class="small muted" style="margin-top:6px">🎤 ${esc(activeTask().voice_summary)}</div>`:''}
+    ${rxOf(activeTask())?`<div style="margin-top:10px"><div class="tiny" style="font-weight:700;margin-bottom:6px">📷 صورة الروشتة</div><img src="${rxOf(activeTask()).img}" style="width:100%;border-radius:14px" alt="روشتة"></div>`:''}
     ${activeTask().items.length?`<div class="ordthumbs">${activeTask().items.slice(0,5).map(i=>`<img src="${i.img||''}" alt="${esc(i.name)}">`).join('')}${activeTask().items.length>5?`<span class="more">+${num(activeTask().items.length-5)}</span>`:''}</div>`:''}
     <div id="cmap" style="margin-top:12px"></div>
     <div class="row" style="gap:8px">
@@ -106,6 +108,7 @@ function render(){
     ${t.items&&t.items.length?`<div class="small" style="margin-top:8px">${t.items.map(i=>esc(i.name)+' ×'+num(i.qty)+(i.price>0?' · '+money(i.price):'')).join(' · ')}</div>`:''}
     <div class="small muted" style="margin-top:6px">${esc(t.address||'')}</div>
     ${t.notes?`<div class="small" style="margin-top:6px">📝 ${esc(t.notes)}</div>`:''}
+    ${rxOf(t)?`<div style="margin-top:10px"><div class="tiny" style="font-weight:700;margin-bottom:6px">📷 صورة الروشتة</div><img src="${rxOf(t).img}" style="width:100%;border-radius:14px" alt="روشتة"></div>`:''}
     ${(!t.items||!t.items.length)?`<div class="tiny" style="margin-top:8px;color:var(--accent);font-weight:700">طلب مكتوب/صوتي — من غير منيو</div>`:''}
     ${t.has_addr_voice?`<div style="margin-top:8px;background:var(--surface-2);border-radius:14px;padding:10px">
       <div class="tiny" style="font-weight:600;margin-bottom:6px">📍 العنوان بالصوت</div>
@@ -183,9 +186,33 @@ function ping(){
   if(!navigator.geolocation)return sendPos({coords:{latitude:30.2836,longitude:31.2036}});
   navigator.geolocation.getCurrentPosition(p=>{LASTPOS=p;LASTSEND=Date.now();sendPos(p);},()=>sendPos(null),{enableHighAccuracy:true,maximumAge:2000,timeout:12000});
 }
+const NATIVE = () => !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+async function startNativeGPS(){
+  try{
+    const BG = window.Capacitor.Plugins.BackgroundGeolocation;
+    if(!BG) return false;
+    await BG.addWatcher({backgroundMessage:'موقعك بيتبعت للعميل',backgroundTitle:'وصلي شغال',requestPermissions:true,distanceFilter:10,stale:false},(loc,err)=>{
+      if(err||!loc) return;
+      LASTPOS={coords:{latitude:loc.latitude,longitude:loc.longitude}};
+      if(Date.now()-LASTSEND>3500){LASTSEND=Date.now();sendPos(LASTPOS);}
+    });
+    return true;
+  }catch(e){return false;}
+}
+async function registerPush(){
+  try{
+    const P = window.Capacitor.Plugins.PushNotifications; if(!P) return;
+    let perm = await P.checkPermissions();
+    if(perm.receive!=='granted') perm = await P.requestPermissions();
+    if(perm.receive!=='granted') return;
+    P.addListener('registration',async(t)=>{ try{ await api('/api/push/token',{method:'POST',body:{token:t.value,platform:'android'}}); }catch(e){} });
+    await P.register();
+  }catch(e){}
+}
 function startGPS(){
   ping();
-  if(navigator.geolocation&&WATCH===null){
+  if(NATIVE()){ startNativeGPS(); registerPush(); }
+  else if(navigator.geolocation&&WATCH===null){
     WATCH=navigator.geolocation.watchPosition(p=>{LASTPOS=p;if(Date.now()-LASTSEND>3500){LASTSEND=Date.now();sendPos(p);}},()=>{},{enableHighAccuracy:true,maximumAge:2000,timeout:15000});
   }
   setInterval(()=>{const active=S.tasks.some(t=>['accepted','picked','on_way'].includes(t.status));if(!S.online&&!active)return;if(LASTPOS)sendPos(LASTPOS);else ping();},4000);
