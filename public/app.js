@@ -29,9 +29,27 @@ const thumbStyle = (seed, hue) => {
   return `background:linear-gradient(140deg,hsl(${h} 42% 42%),hsl(${(h + 26) % 360} 46% 28%))`;
 };
 
+/* ---------- safe storage ----------
+   Safari can refuse localStorage (blocked cookies / private mode) and can hold a
+   half-written value. One bad value must never stop the app from opening. */
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
+  del(k) { try { localStorage.removeItem(k); } catch (e) {} },
+};
+function readJSON(k, d) {
+  const raw = store.get(k, null);
+  if (raw == null || raw === '') return d;
+  try { const v = JSON.parse(raw); return v == null ? d : v; } catch (e) { store.del(k); return d; }
+}
+function readCart() {
+  const c = readJSON('wasly_cart', {});
+  return (c && typeof c === 'object' && !Array.isArray(c)) ? c : {};
+}
+
 /* ---------- theme ---------- */
 function applyTheme() {
-  const saved = localStorage.getItem('wasly_theme') || 'dark';
+  const saved = store.get('wasly_theme', 'dark') || 'dark';
   const dark = saved === 'dark' || (saved === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
   const meta = document.querySelector('meta[name=theme-color]');
@@ -39,8 +57,8 @@ function applyTheme() {
   return saved;
 }
 applyTheme();
-const savedTheme = () => (localStorage.getItem('wasly_theme') === 'light' ? 'light' : 'dark');
-function setTheme(t) { localStorage.setItem('wasly_theme', t); applyTheme(); render(); }
+const savedTheme = () => (store.get('wasly_theme', 'dark') === 'light' ? 'light' : 'dark');
+function setTheme(t) { store.set('wasly_theme', t); applyTheme(); render(); }
 function cycleTheme() {
   const next = savedTheme() === 'light' ? 'dark' : 'light';
   setTheme(next);
@@ -49,18 +67,32 @@ function cycleTheme() {
 const themeIcon = () => icon(savedTheme() === 'light' ? 'sun' : 'moon', 19);
 
 /* ---------- state ---------- */
-const S = { me: null, catalog: null, areas: null, area: localStorage.getItem('wasly_area') || 'قها', cart: JSON.parse(localStorage.getItem('wasly_cart') || '{}'), route: '#/home', data: {}, quote: null, fees: { delivery: 10, service: 2.5, multi: 10, tiers: [{ max: 2, fee: 10 }, { max: 5, fee: 15 }, { max: 10, fee: 25 }, { max: 15, fee: 35 }], maxKm: 15 } };
+const S = { me: null, catalog: null, areas: null, area: store.get('wasly_area', 'قها') || 'قها', cart: readCart(), route: '#/home', data: {}, quote: null, fees: { delivery: 10, service: 2.5, multi: 10, tiers: [{ max: 2, fee: 10 }, { max: 5, fee: 15 }, { max: 10, fee: 25 }, { max: 15, fee: 35 }], maxKm: 15 } };
 const feeForKm = (km) => { const k = Math.max(0, Number(km) || 0); const t = (S.fees.tiers || []).slice().sort((a, b) => Number(a.max) - Number(b.max)); for (const x of t) if (k <= Number(x.max)) return Number(x.fee); return null; };
 const shopFee = (s) => (s && s.delivery !== undefined && s.delivery !== null) ? Number(s.delivery) : feeForKm(s ? s.distance_km : 0);
 const feeText = (f) => (f === null || f === undefined) ? 'بره النطاق' : money(f);
-const saveCart = () => localStorage.setItem('wasly_cart', JSON.stringify(S.cart));
+const saveCart = () => store.set('wasly_cart', JSON.stringify(S.cart));
 const cartCount = () => Object.values(S.cart).reduce((a, arr) => a + arr.reduce((x, y) => x + y.qty, 0), 0);
 
 async function api(path, opts = {}) {
-  const r = await fetch(path, { headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', ...opts, body: opts.body ? JSON.stringify(opts.body) : undefined });
-  const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw Object.assign(new Error(data.error || 'حصل خطأ'), { status: r.status });
-  return data;
+  const isGet = !opts.method || opts.method === 'GET';
+  const once = async () => {
+    const ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    const timer = ctl ? setTimeout(() => { try { ctl.abort(); } catch (e) {} }, 15000) : null;
+    try {
+      const r = await fetch(path, { headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', ...opts, signal: ctl ? ctl.signal : undefined, body: opts.body ? JSON.stringify(opts.body) : undefined });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw Object.assign(new Error(data.error || 'حصل خطأ'), { status: r.status });
+      return data;
+    } finally { if (timer) clearTimeout(timer); }
+  };
+  try { return await once(); }
+  catch (e) {
+    const retryable = e && (e.name === 'AbortError' || (e instanceof TypeError));
+    if (retryable && isGet) { try { return await once(); } catch (e2) { e = e2; } }
+    if (e && e.name === 'AbortError') throw Object.assign(new Error('الاتصال واخد وقت — جرّب تاني'), { status: 0 });
+    throw e;
+  }
 }
 function toast(msg, ms = 2400) {
   document.querySelectorAll('.toast').forEach((t) => t.remove());
@@ -91,6 +123,19 @@ function cartBar() {
 function go(hash) { if (location.hash === hash) render(); else location.hash = hash; }
 addEventListener('hashchange', () => { S.route = location.hash || '#/home'; render(); });
 
+function bootError(e) {
+  const el = document.getElementById('app');
+  if (!el) return;
+  const msg = (e && (e.message || e)) || '';
+  el.innerHTML = `<div style="padding:44px 22px;text-align:center;font-family:system-ui,-apple-system,sans-serif">
+    <div style="font-size:46px;font-weight:800;color:#e2c36a;line-height:1">و</div>
+    <div style="margin:16px 0 6px;font-size:17px;font-weight:700;color:#f4efe2">الصفحة ما فتحتش</div>
+    <div style="font-size:12px;color:#94a098;direction:ltr;word-break:break-word;max-width:300px;margin:0 auto">${esc(msg)}</div>
+    <button onclick="location.reload()" style="margin-top:18px;padding:12px 24px;border-radius:14px;border:0;background:#d9b24c;color:#0c1009;font-weight:700;font-size:15px">حاول تاني</button>
+    <div style="margin-top:12px"><button onclick="try{localStorage.clear()}catch(x){};location.reload()" style="background:none;border:0;color:#94a098;font-size:13px;text-decoration:underline">امسح بيانات التطبيق وحاول تاني</button></div>
+  </div>`;
+  document.documentElement.dataset.theme = 'dark';
+}
 async function boot() {
   S.route = location.hash || '#/home';
   try { S.me = (await api('/api/me')).user; } catch (e) { S.me = null; }
@@ -104,7 +149,7 @@ async function boot() {
   }
   try { S.fees = await api('/api/fees'); } catch (e) {}
   try { S.areas = (await api('/api/areas')).areas; } catch (e) { S.areas = []; }
-  render();
+  try { render(); } catch (e) { bootError(e); }
 }
 // ----- live updates: order status and the courier's position arrive instantly -----
 let LIVE = null;
@@ -1553,7 +1598,7 @@ function viewCourier(route) {
 
 /* ---------- account ---------- */
 function viewAccount() {
-  const t = localStorage.getItem('wasly_theme') || 'auto';
+  const t = store.get('wasly_theme', 'auto') || 'auto';
   return `<div class="topbar"><div class="who"><div class="addr" style="font-size:19px">حسابي</div><div class="hello">${S.me.role === 'owner' ? 'صاحب محل' : S.me.role === 'courier' ? 'مندوب' : S.me.role === 'admin' ? 'إدارة' : 'عميل'} · ${esc(S.me.phone)}</div></div></div>
   <div class="card" style="text-align:center;background:linear-gradient(160deg,var(--brand-soft),var(--surface))">
     <div style="display:flex;justify-content:center">${avatarHTML(S.me, 'lg')}</div>
@@ -2171,7 +2216,7 @@ function afterRender(r) {
     };
   });
   const ar = $('#c-area');
-  if (ar) ar.onchange = () => { S.area = ar.value; localStorage.setItem('wasly_area', S.area); render(); };
+  if (ar) ar.onchange = () => { S.area = ar.value; store.set('wasly_area', S.area); render(); };
   const ca = $('#c-addr');
   if (ca) ca.oninput = () => { S.addrDraft = ca.value; };
   const q = $('#q');
