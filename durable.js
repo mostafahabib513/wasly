@@ -39,7 +39,7 @@ function makeClient() {
 }
 
 const statePath = (dbPath) => dbPath + STATE_SUFFIX;
-function writeState(dbPath, st) { try { fs.writeFileSync(statePath(dbPath), JSON.stringify(st)); } catch (e) {} }
+function writeState(dbPath, st) { try { fs.mkdirSync(path.dirname(dbPath), { recursive: true }); fs.writeFileSync(statePath(dbPath), JSON.stringify(st)); } catch (e) {} }
 function readState(dbPath) { try { return JSON.parse(fs.readFileSync(statePath(dbPath), 'utf8')); } catch (e) { return null; } }
 const isSqlite = (buf) => !!buf && buf.length > 100 && buf.slice(0, 15).toString('latin1') === SQLITE_HEADER;
 
