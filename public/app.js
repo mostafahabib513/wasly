@@ -1654,7 +1654,8 @@ async function handleAct(act, d, e) {
     if (act === 'authtab') {
       document.querySelectorAll('#authtabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === d.tab));
       S.authTab = d.tab;
-      $('.card .btn-primary').textContent = d.tab === 'signup' ? 'إنشاء الحساب' : 'دخول';
+      const authBtn = $('.authcard .btn-primary') || $('.card .btn-primary');
+      if (authBtn) authBtn.textContent = d.tab === 'signup' ? 'اعمل حساب' : 'دخول';
       return;
     }
     if (act === 'setup') {
