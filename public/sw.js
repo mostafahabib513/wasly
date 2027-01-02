@@ -2,7 +2,7 @@
    Render instance is still waking up (cold start can take 20-50s).
    Rules: /api/* is never cached; the page itself is network-first with a
    short timeout, so a fresh deploy always wins when the server is awake. */
-const VERSION = 'wasly-shell-v1';
+const VERSION = 'wasly-shell-v2';
 const SHELL = [
   '/', '/index.html', '/styles.css', '/app.js', '/manifest.webmanifest',
   '/vendor/leaflet.css', '/vendor/leaflet.js',
