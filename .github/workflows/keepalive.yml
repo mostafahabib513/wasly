@@ -1,0 +1,29 @@
+# Keeps the free Render instance awake so the app never answers with a
+# 50-second cold start (Render: "spin down with inactivity ... can delay
+# requests by 50 seconds or more"). Runs every 10 minutes, 06:00-22:59 UTC
+# (08:00-01:00 Cairo). Delete this file once the service is on a paid plan.
+name: keep-wasly-awake
+
+on:
+  schedule:
+    - cron: '*/10 6-22 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: keepalive
+  cancel-in-progress: false
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Ping the app
+        run: |
+          for i in 1 2 3; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 90 https://wasly-2bwt.onrender.com/api/healthz || true)
+            echo "attempt $i -> $code"
+            [ "$code" = "200" ] && exit 0
+            sleep 5
+          done
+          exit 0
